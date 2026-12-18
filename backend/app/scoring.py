@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
-from .tables import assignments, missions, score_events, settlements
+from .tables import assignments, evidence, missions, reports, score_events, settlements
 
 NOTE = ASSIGN = 1
 AUTO_RATING = 3
@@ -41,11 +41,23 @@ def can_offer(attempts):
             and sum(m.status == "rejected" for m in attempts) < MAX_REJECTED)
 
 
+def auto_rate(db, room, m, recipient, now, penalize=False):
+    db.execute(missions.update().where(missions.c.id == m.id).values(
+        status="auto_rated", rating=AUTO_RATING, rated_at=now))
+    score(db, room, recipient, m.day, "rate:" + m.id, AUTO_RATING, now)
+    if penalize:
+        score(db, room, m.giver, m.day, "missed_rating:" + m.id, MISSED_RATING, now)
+
+
 def settle_day(db, room, day, now):
     pairs = db.execute(select(assignments).where(assignments.c.room_id == room.id)).all()
     attempts = db.execute(select(missions).where(
         missions.c.room_id == room.id, missions.c.day == day)).all()
+    blocked = set(db.scalars(select(reports.c.ref).where(
+        reports.c.room_id == room.id, reports.c.kind == "photo", reports.c.action.is_(None))))
     for pair in pairs:
+        if pair.suspended:
+            continue
         sent = [m for m in attempts if m.giver == pair.giver]
         if not any(m.status != "protected" for m in sent):
             score(db, room, pair.recipient, day, "no_mission", NO_MISSION, now)
@@ -55,9 +67,7 @@ def settle_day(db, room, day, now):
         for m in sent:
             update = missions.update().where(missions.c.id == m.id)
             if m.status == "submitted":
-                db.execute(update.values(status="auto_rated", rating=AUTO_RATING, rated_at=now))
-                score(db, room, pair.recipient, day, "rate:" + m.id, AUTO_RATING, now)
-                score(db, room, pair.giver, day, "missed_rating:" + m.id, MISSED_RATING, now)
+                auto_rate(db, room, m, pair.recipient, now, penalize=m.id not in blocked)
             elif m.status in ("offered", "accepted"):
                 db.execute(update.values(status="expired"))
     db.execute(settlements.insert().values(room_id=room.id, day=day, settled_at=now))
@@ -67,6 +77,11 @@ def advance(db, room, now):
     """Settle every elapsed local day once. Return zero outside the activity window."""
     if not room.drawn_at or now.astimezone(ZoneInfo(room.timezone)).date() < room.start_date:
         return 0
+    reveal = datetime.combine(room.start_date + timedelta(days=room.days - 1),
+                              room.reveal_time, ZoneInfo(room.timezone))
+    if now >= reveal.astimezone(timezone.utc) + timedelta(days=30):
+        db.execute(evidence.delete().where(evidence.c.mission_id.in_(
+            select(missions.c.id).where(missions.c.room_id == room.id))))
     last = db.scalar(select(func.max(settlements.c.day)).where(settlements.c.room_id == room.id)) or 0
     for day in range(last + 1, room.days + 1):
         if now < cutoff(room, day):

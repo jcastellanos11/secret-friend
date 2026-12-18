@@ -43,9 +43,12 @@ class Settings(Input):
         return self
 
 
-class Profile(Input):
-    nickname: Nickname
+class Avatar(Input):
     avatar: Literal["🦊", "🐼", "🐸", "🐙", "🦉", "🐯", "🐳", "🐝"]
+
+
+class Profile(Avatar):
+    nickname: Nickname
     wishlist: Wish = ""
 
 
@@ -180,12 +183,47 @@ class Mission(BaseModel):
     rating: int | None
 
 
+class PhotoTarget(Input):
+    id: MissionId
+
+
+class Report(Input):
+    kind: Literal["mission", "photo", "note"]
+    ref: Annotated[str, Field(pattern=r"^([a-f0-9]{32}|[1-9]|1[0-4])$")]
+    reason: Literal["unsafe", "sexual", "abuse", "privacyRisk", "otherRisk"] = "otherRisk"
+
+
+class Resolution(Input):
+    id: MissionId
+    action: Literal["dismiss", "remove", "warn", "expel"]
+    confirmed: bool = Field(False, strict=True)
+
+
+class Case(BaseModel):
+    id: str
+    kind: str
+    reason: str
+    content: Prompt
+
+
+class GalleryPhoto(BaseModel):
+    id: str
+    day: int
+    nickname: str
+    avatar: str
+
+
 class Play(BaseModel):
+    gallery: list[GalleryPhoto]
+    cases: list[Case] | None
+    warnings: list[str]
+    hidden_photos: list[str]
     day: int
     cutoff: datetime
     score: int
     sent_note: bool
     received_notes: list[Note]
+    sent_notes: list[Note]
     sent: list[Mission]
     received: list[Mission]
     next_attempt: int | None

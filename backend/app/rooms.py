@@ -105,8 +105,8 @@ def preview(body: s.Invitation, now: datetime = Depends(utc_now), pool: Engine =
 def join(body: s.Join, identity=Depends(session), now: datetime = Depends(utc_now),
          pool: Engine = Depends(engine)) -> s.RoomRef:
     with pool.begin() as db:
-        user = owner(db, identity)
         room = db.execute(select(rooms).where(invitation(body.invite)).with_for_update()).first()
+        user = owner(db, identity)
         ensure_open(db, room, now)
         if db.scalar(select(players.c.id).where(players.c.room_id == room.id,
                                                 players.c.account_id == user.id)):
@@ -120,7 +120,7 @@ def dashboard(identity=Depends(room_session), now: datetime = Depends(utc_now),
     with pool.begin() as db:
         room, me = authenticate(db, identity)
         members = db.execute(select(players.c.id, players.c.nickname, players.c.avatar, players.c.role)
-                             .where(players.c.room_id == room.id).order_by(players.c.nickname))
+                             .where(players.c.room_id == room.id, players.c.expelled_at.is_(None)).order_by(players.c.nickname))
         state = "scheduled" if room.drawn_at else "lobby"
         recipient = play = None
         if room.drawn_at and started(room, now):
@@ -130,8 +130,8 @@ def dashboard(identity=Depends(room_session), now: datetime = Depends(utc_now),
                 select(players.c.nickname, players.c.avatar, players.c.wishlist)
                 .join(assignments, assignments.c.recipient == players.c.id)
                 .where(assignments.c.room_id == room.id, assignments.c.giver == me.id,
-                       players.c.room_id == room.id)
-            ).mappings().one()
+                       players.c.room_id == room.id, ~assignments.c.suspended)
+            ).mappings().first()
         return s.Dashboard(
             settings=settings(room), play=play, state=state, me=me.id, wishlist=me.wishlist,
             members=list(members.mappings()), recipient=recipient,
@@ -168,6 +168,13 @@ def accept(identity=Depends(room_session), now: datetime = Depends(utc_now), poo
         if me.role != "nominee":
             raise HTTPException(403, "forbidden")
         db.execute(players.update().where(players.c.id == me.id).values(role="moderator"))
+
+
+@router.post("/avatar", status_code=204)
+def avatar(body: s.Avatar, identity=Depends(room_session), pool: Engine = Depends(engine)):
+    with pool.begin() as db:
+        _, me = authenticate(db, identity)
+        db.execute(players.update().where(players.c.id == me.id).values(avatar=body.avatar))
 
 
 @router.post("/wishlist", status_code=204)

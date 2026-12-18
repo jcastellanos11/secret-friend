@@ -45,6 +45,7 @@ players = sa.Table(
     sa.Column("name_key", sa.Text, nullable=False),
     sa.Column("avatar", sa.String(12), nullable=False),
     sa.Column("wishlist", sa.String(500), nullable=False),
+    sa.Column("expelled_at", sa.DateTime(timezone=True)),
     sa.Column("role", sa.String(12), nullable=False),
     sa.Column("session_hash", sa.String(64), unique=True, nullable=False),
     sa.Column("recovery_hash", sa.String(64), unique=True, nullable=False),
@@ -68,6 +69,7 @@ assignments = sa.Table(
     "assignments", metadata,
     sa.Column("room_id", sa.String(32), primary_key=True),
     sa.Column("giver", sa.String(32), primary_key=True),
+    sa.Column("suspended", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.Column("recipient", sa.String(32), nullable=False),
     sa.UniqueConstraint("room_id", "recipient"),
     sa.CheckConstraint("giver <> recipient"),
@@ -116,6 +118,7 @@ sa.Index("one_pending_mission", missions.c.room_id, missions.c.giver, unique=Tru
 evidence = sa.Table(
     "evidence", metadata,
     sa.Column("mission_id", sa.String(32), sa.ForeignKey("missions.id"), primary_key=True),
+    sa.Column("photo_id", sa.String(32)),
     sa.Column("jpeg", sa.LargeBinary, nullable=False),
 )
 
@@ -135,4 +138,28 @@ settlements = sa.Table(
     sa.Column("room_id", sa.String(32), sa.ForeignKey("rooms.id"), primary_key=True),
     sa.Column("day", sa.Integer, primary_key=True),
     sa.Column("settled_at", sa.DateTime(timezone=True), nullable=False),
+)
+
+sa.Index("unique_photo", evidence.c.photo_id, unique=True)
+
+reports = sa.Table(
+    "reports", metadata,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("room_id", sa.String(32), nullable=False),
+    sa.Column("reporter", sa.String(32), nullable=False),
+    sa.Column("subject", sa.String(32), nullable=False),
+    sa.Column("kind", sa.String(12), nullable=False),
+    sa.Column("ref", sa.String(32), nullable=False),
+    sa.Column("reason", sa.String(24), nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("reviewer", sa.String(32)),
+    sa.Column("action", sa.String(12)),
+    sa.Column("resolved_at", sa.DateTime(timezone=True)),
+    sa.ForeignKeyConstraint(["room_id", "reporter"], ["players.room_id", "players.id"]),
+    sa.ForeignKeyConstraint(["room_id", "subject"], ["players.room_id", "players.id"]),
+    sa.ForeignKeyConstraint(["room_id", "reviewer"], ["players.room_id", "players.id"]),
+    sa.UniqueConstraint("room_id", "reporter", "kind", "ref"),
+    sa.CheckConstraint("reporter <> subject AND reviewer <> subject AND reviewer <> reporter"),
+    sa.CheckConstraint("kind IN ('photo','mission','note')"),
+    sa.CheckConstraint("action IN ('dismiss','remove','warn','expel')"),
 )

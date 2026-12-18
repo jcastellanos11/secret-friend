@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import i18next from "i18next";
-import { restoreSession, type Dashboard, type Mission, type Play, type Settings, type Sweet } from "./api";
+import type { Dashboard, Mission, Play, Sweet } from "./api";
+import { Photo, Report, type Action } from "./Safety";
 
 const t = (key: string) => i18next.t(key);
 const sweets: Record<Sweet, string> = {donut: "🍩", candy: "🍬", chocolate: "🍫", coffee: "☕"};
-type Action = (path: string, body?: object) => void;
+
 const text = (prompt: Mission["prompt"]) => prompt.custom ?? prompt[i18next.language] ?? prompt.en;
 
 function NoteForm({ day, action }: {day: number; action: Action}) {
@@ -58,38 +59,8 @@ function OfferForm({ play, action }: {play: Play; action: Action}) {
   </form>;
 }
 
-function Photo({ id, roomId, auto }: {id: string; roomId: string; auto: boolean}) {
-  const [show, setShow] = useState(auto);
-  const [url, setUrl] = useState("");
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!show) return;
-    const controller = new AbortController();
-    let objectUrl: string | undefined;
-    async function load() {
-      const response = await fetch("/api/evidence/" + id, {
-        headers: {Authorization: "Bearer " + restoreSession(), "X-Room-Id": roomId},
-        cache: "no-store", signal: controller.signal,
-      });
-      if (!response.ok) throw new Error();
-      const blob = await response.blob();
-      if (!controller.signal.aborted) {
-        objectUrl = URL.createObjectURL(blob);
-        setUrl(objectUrl);
-      }
-    }
-    load().catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => {
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [id, roomId, show]);
-  if (failed) return <p role="alert">{t("not_found")}</p>;
-  if (!show) return <button onClick={() => setShow(true)}>{t("showPhoto")}</button>;
-  return url && <img className="max-h-96 rounded-xl object-contain" src={url} alt={t("photo")} />;
-}
-
-function MissionCard({ m, sent, roomId, action }: {
+function MissionCard({ m, sent, roomId, action, hidden }: {
+  hidden: boolean;
   m: Mission; sent: boolean; roomId: string; action: Action;
 }) {
   const {id, status} = m;
@@ -104,7 +75,7 @@ function MissionCard({ m, sent, roomId, action }: {
       const photo = new FormData(e.currentTarget).get("photo");
       if (photo instanceof File) action("evidence/" + id, photo);
     }}>
-      <small>{t("privacy")}</small>
+      <small>{t("privacy")} {t("retention")}</small>
       <input type="file" name="photo" aria-label={t("photo")} accept="image/jpeg,image/png,image/webp" required />
       <button className="primary">{t("upload")}</button>
     </form>}
@@ -112,9 +83,17 @@ function MissionCard({ m, sent, roomId, action }: {
       <button onClick={() => { if (confirm(t("declineConfirm"))) respond("reject"); }}>{t("decline")}</button>
       <button className="plain" onClick={() => respond("protect")}>{t("protect")}</button>
     </>}
-    {(status === "submitted" || m.rating !== null) &&
-      <Photo id={id} roomId={roomId} auto={sent && status === "submitted"} />}
-    {sent && status === "submitted" && <fieldset>
+    {!sent && ["offered", "accepted", "protected"].includes(status) &&
+      <Report kind="mission" target={id} action={action} />}
+    {hidden && <small>{t("photoHidden")}</small>}
+    {!hidden && (status === "submitted" || m.rating !== null) && <>
+      <Photo id={id} roomId={roomId} auto={sent && status === "submitted"} />
+      {sent ? <Report kind="photo" target={id} action={action} /> :
+        <button className="plain" onClick={() => {
+          if (confirm(t("withdrawConfirm"))) action("withdraw", {id});
+        }}>{t("withdraw")}</button>}
+    </>}
+    {!hidden && sent && status === "submitted" && <fieldset>
       <legend>{t("rate")}</legend>
       <div className="grid grid-cols-5 gap-1">{[1,2,3,4,5].map(rating =>
         <button className="px-1" key={rating} onClick={() => {
@@ -124,48 +103,110 @@ function MissionCard({ m, sent, roomId, action }: {
   </article>;
 }
 
-export function Game({ play, settings, action, roomId, recipient }: {
-  play: Play; settings: Settings; action: Action; roomId: string;
-  recipient: NonNullable<Dashboard["recipient"]>;
+export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "event" | "profile";
+
+export function Game({ data, action, roomId, view, go }: {
+  data: Dashboard; action: Action; roomId: string; view: View; go: (view: View) => void;
 }) {
-  const rate = play.sent[0]?.status === "submitted";
-  const [sent, setSent] = useState(rate);
-  const {day, received_notes: notes} = play;
+  const {play, settings, recipient} = data;
+  if (!play) return <>
+    <h1>{t(view === "dashboard" ? data.state : view)}</h1>
+    {view !== "dashboard" && <p>{t("startsSoon")}</p>}
+    <p>{t("start")} · {settings.start_date} · {settings.timezone}</p>
+    <p>{t("players")} · {data.members.length}/{settings.capacity}</p>
+    <button className="primary" onClick={() => go("event")}>{t("event")} →</button>
+  </>;
+
+  const {day} = play;
+  const incoming = play.received[0];
+  const outgoing = play.sent[0];
+  const rate = outgoing?.status === "submitted" && !play.hidden_photos.includes(outgoing.id);
+  const match = recipient ? <div className="panel">
+    <small>{t("active")}</small>
+    <h2>{recipient.avatar} {recipient.nickname}</h2>
+    {recipient.wishlist && <p className="whitespace-pre-wrap">{recipient.wishlist}</p>}
+  </div> : <p>{t("suspended")}</p>;
+
+  if (view === "dashboard") {
+    const today = day || settings.days;
+    const tasks: [View, string][] = [];
+    if (incoming?.status === "offered") tasks.push(["missions", "reviewMission"]);
+    if (incoming?.status === "accepted") tasks.push(["missions", "upload"]);
+    if (rate) tasks.push(["assigned", "rate"]);
+    if (play.next_attempt) tasks.push(["assigned", "newMission"]);
+    if (day && recipient && !play.sent_note) tasks.push(["sent", "writeNote"]);
+    if (play.cases?.length) tasks.push(["event", "review"]);
+    return <>
+      <section className="match">
+        <strong>{day ? t("day") + " " + day + " / " + settings.days : t("ended")}</strong>
+        <progress className="block w-full my-3 h-2" aria-label={t("day")} max={settings.days} value={today} />
+        <h1>{t("score")} · {play.score}</h1>
+        {day > 0 && <small className="mt-2">{t("until")} {new Date(play.cutoff).toLocaleString(i18next.language,
+          {timeZone: settings.timezone, dateStyle: "medium", timeStyle: "short"})} · {settings.timezone}</small>}
+      </section>
+      {play.warnings.map((reason, i) => <p className="panel text-orange-900" key={i}>
+        {t("warning")} · {t(reason)}
+      </p>)}
+      {match}
+      <section className="grid gap-2">
+        <h2>{t("day")} {today} · {t("activity")}</h2>
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={() => go("notes")}>{t("notesTab")}
+            <small>{t("inbox")} · {play.received_notes.filter(n => n.day === today).length}</small>
+            <small>{t("sent")} · {play.sent_notes.filter(n => n.day === today).length}</small>
+          </button>
+          <button onClick={() => go("missions")}>{t("missions")}
+            <small>{t("inbox")} · {play.received.filter(m => m.day === today).length}</small>
+            <small>{t("assigned")} · {play.sent.filter(m => m.day === today).length}</small>
+          </button>
+        </div>
+      </section>
+      {tasks.length > 0 && <section className="grid gap-2">
+        <h2>{t("yourTurn")}</h2>
+        {tasks.map(([target, label]) => <button key={label} className="flex justify-between"
+          onClick={() => go(target)}>{t(label)} <span aria-hidden="true">→</span></button>)}
+      </section>}
+    </>;
+  }
+
+  const notes = view === "notes" || view === "sent";
+  const sent = view === "sent" || view === "assigned";
+  const heading = t(notes ? "notes" : "missions");
+  const tabs = <>
+    <h1>{heading}</h1>
+    <div role="group" aria-label={heading} className="grid grid-cols-2 gap-2">
+      <button aria-pressed={!sent} onClick={() => go(notes ? "notes" : "missions")}>{t("inbox")}</button>
+      <button aria-pressed={sent} onClick={() => go(notes ? "sent" : "assigned")}>
+        {t(notes ? "sent" : "assigned")}{!notes && rate && " ★"}
+      </button>
+    </div>
+    {sent && match}
+  </>;
+
+  if (notes) {
+    const list = sent ? play.sent_notes : play.received_notes;
+    return <>
+      {tabs}
+      {sent && recipient && day > 0 && (play.sent_note ? <p>{t("note_sent")}</p> :
+        <NoteForm day={day} action={action} />)}
+      {!list.length && <p>{t("noNotes")}</p>}
+      {list.map(n => <blockquote key={n.day}>
+        <small>{t("day")} {n.day}</small>
+        {n.sweet && <span aria-label={t(n.sweet)} role="img" className="text-3xl">{sweets[n.sweet]}</span>}
+        {n.body}
+        {!sent && <Report kind="note" target={String(n.day)} action={action} />}
+      </blockquote>)}
+    </>;
+  }
+
   const list = sent ? play.sent : play.received;
   const current = list.filter(m => m.day === day);
   const past = list.filter(m => m.day !== day);
-  const respond = ["accepted", "offered"].includes(play.received[0]?.status);
   const cards = (items: Mission[]) => items.map(m =>
-    <MissionCard key={m.id} m={m} sent={sent} action={action} roomId={roomId} />);
+    <MissionCard hidden={play.hidden_photos.includes(m.id)} key={m.id} m={m} sent={sent} action={action} roomId={roomId} />);
   return <>
-    <section className="match">
-      <strong>{day ? t("day") + " " + day + " / " + settings.days : t("ended")}</strong>
-      <h1>{t("score")} · {play.score}</h1>
-      {day > 0 && <small>{t("until")} {new Date(play.cutoff).toLocaleString(i18next.language,
-        {timeZone: settings.timezone, dateStyle: "medium", timeStyle: "short"})} · {settings.timezone}</small>}
-      <button className="plain" onClick={() => action("me")}>↻ {t("refresh")}</button>
-    </section>
-    <div className="grid grid-cols-2 gap-2">
-      <button aria-pressed={!sent} onClick={() => setSent(false)}>{t("inbox")}{respond && " · " + t("yourTurn")}</button>
-      <button aria-pressed={sent} onClick={() => setSent(true)}>{t("outbox")}{rate && " · " + t("rate")}</button>
-    </div>
-    <div>
-      <small>{t("active")}</small>
-      <h2>{recipient.avatar} {recipient.nickname}</h2>
-      <p className="whitespace-pre-wrap">{recipient.wishlist}</p>
-    </div>
-    {!sent && <section>
-      <h2>{t("notes")}</h2>
-      {!notes.length && <p>{t("noNotes")}</p>}
-      {notes.map(n => <blockquote key={n.day}>
-        <small>{t("day")} {n.day}</small>
-        {n.sweet && sweets[n.sweet] + " "}{n.body}
-      </blockquote>)}
-    </section>}
-    {sent && day > 0 && (play.sent_note ? <p>{t("note_sent")}</p> :
-      <details><summary>{t("note")}</summary><NoteForm day={day} action={action} /></details>)}
-    <h2>{t("missions")}</h2>
-    {sent && day > 0 && (play.next_attempt ?
+    {tabs}
+    {sent && recipient && day > 0 && (play.next_attempt ?
       <OfferForm key={play.next_attempt} play={play} action={action} /> :
       current[0] && ["rated", "rejected", "protected"].includes(current[0].status) &&
         <small>{t("completeDay")}</small>)}

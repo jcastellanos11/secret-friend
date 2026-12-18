@@ -82,7 +82,7 @@ def account(identity=Depends(session), pool: Engine = Depends(engine)) -> s.Acco
         memberships = db.execute(select(
             players.c.room_id, rooms.c.code, players.c.nickname, rooms.c.start_date
         ).join(rooms, rooms.c.id == players.c.room_id).where(
-            players.c.account_id == user.id).order_by(rooms.c.start_date, rooms.c.code))
+            players.c.account_id == user.id, players.c.expelled_at.is_(None)).order_by(rooms.c.start_date, rooms.c.code))
         return s.Account(username=user.username, rooms=list(memberships.mappings()),
                          needs_password=user.password_hash is None)
 
@@ -141,10 +141,11 @@ def room_session(identity=Depends(session), x_room_id: str = Header(pattern="^[a
 
 def authenticate(db, identity):
     token, room_id = identity
-    user = owner(db, token)
+    # Lock the room before accounts, including when revoking another member's session.
     room = db.execute(select(rooms).where(rooms.c.id == room_id).with_for_update()).first()
+    user = owner(db, token)
     player = room and db.execute(select(players).where(
-        players.c.room_id == room.id, players.c.account_id == user.id)).first()
+        players.c.room_id == room.id, players.c.account_id == user.id, players.c.expelled_at.is_(None))).first()
     if not player:
         raise HTTPException(403, "forbidden")
     return room, player

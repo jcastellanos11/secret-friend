@@ -68,6 +68,7 @@ def pool(original_pool):
         upgrade_accounts(db)
         with Operations.context(MigrationContext.configure(db)):
             import_module("migrations.versions.0004_gameplay").upgrade()
+            import_module("migrations.versions.0005_moderation").upgrade()
     return original_pool
 
 
@@ -318,6 +319,11 @@ def test_multiple_rooms_and_permissions(client):
     user = keys[0]
     forged = dict(user, room_id=others[0]["room_id"])
     assert client.get("/api/me", headers=headers(forged)).status_code == 403
+    assert client.post("/api/avatar", headers=headers(forged), json={"avatar": "🐸"}).status_code == 403
+    assert client.post("/api/avatar", headers=headers(user), json={"avatar": "custom"}).status_code == 422
+    assert client.post("/api/avatar", headers=headers(user), json={"avatar": "🐸"}).status_code == 204
+    view = me(client, user)
+    assert [m["id"] for m in view["members"] if m["avatar"] == "🐸"] == [view["me"]]
     assert client.post("/api/wishlist", headers=headers(forged), json={"wishlist": "x"}).status_code == 403
     assert join(client, first, 3, user).status_code == 409
     result = join(client, second, 2, user)
@@ -366,7 +372,7 @@ def test_populated_p1_migration(original_pool):
         migrated = db.execute(sa.select(accounts).where(accounts.c.session_hash == digest("other"))).one()
         assert migrated.username == "p0~2" and migrated.password_hash == "old-hash"
         assert migrated.recovery_hash is None
-        assert set(db.execute(sa.select(assignments))) == before["assignments"]
+        assert records()["assignments"] == before["assignments"]
         assert len(set(db.scalars(sa.select(players.c.account_id)))) == 5
         assert len(set(db.scalars(sa.select(accounts.c.name_key)))) == 5
         assert db.scalar(sa.select(rooms.c.invite).where(rooms.c.id == "room")) == "a" * 43

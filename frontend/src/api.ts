@@ -23,14 +23,19 @@ export type Settings = {
 };
 type Player = { nickname: string; avatar: string };
 export type Sweet = "donut" | "candy" | "chocolate" | "coffee";
+type DailyNote = {day: number; body: string; sweet: Sweet | null};
 type Prompt = Record<string, string>;
 export type Mission = {
   id: string; day: number; prompt: Prompt; rating: number | null;
   status: "offered" | "accepted" | "submitted" | "rated" | "auto_rated" | "rejected" | "protected" | "expired";
 };
 export type Play = {
+  gallery: (Player & {id: string; day: number})[];
+  cases: {id: string; kind: "mission" | "note" | "photo"; content: Prompt; reason: string}[] | null;
+  warnings: string[];
+  hidden_photos: string[];
   day: number; cutoff: string; score: number; sent_note: boolean;
-  received_notes: {day: number; body: string; sweet: Sweet | null}[];
+  received_notes: DailyNote[]; sent_notes: DailyNote[];
   received: Mission[]; sent: Mission[]; next_attempt: number | null;
   choices: Record<string, Prompt>; suggestion: string | null;
 };

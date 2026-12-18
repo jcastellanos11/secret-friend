@@ -14,7 +14,8 @@ from . import schemas as s, scoring
 from .auth import authenticate, engine, room_session
 from .clock import utc_now
 from .photos import MAX_UPLOAD, sanitize
-from .tables import assignments, evidence, missions, notes
+from .tables import assignments, evidence, missions, notes, reports
+from .moderation import gallery, image, review, visible_photos
 
 router = APIRouter(prefix="/api")
 catalog_path = Path(__file__).resolve().parents[2] / "data" / "missions.example.json"
@@ -38,23 +39,44 @@ def visible(rows):
             for m in reversed(rows)]
 
 
+def suspended(db, room, giver):
+    return db.scalar(select(assignments.c.suspended).where(
+        assignments.c.room_id == room.id, assignments.c.giver == giver))
+
+
+def note_history(db, room, giver):
+    hidden = select(reports.c.ref).where(
+        reports.c.room_id == room.id, reports.c.subject == giver, reports.c.kind == "note",
+        reports.c.action.is_distinct_from("dismiss"))
+    muted = {int(ref) for ref in db.scalars(hidden)}
+    rows = db.execute(select(notes.c.day, notes.c.body, notes.c.sweet).where(
+        notes.c.room_id == room.id, notes.c.giver == giver, notes.c.day.not_in(muted)
+    ).order_by(notes.c.day.desc()))
+    return list(rows.mappings())
+
+
 def play_view(db, room, me, now):
     day = scoring.advance(db, room, now)
     incoming = db.scalar(select(assignments.c.giver).where(
         assignments.c.room_id == room.id, assignments.c.recipient == me.id))
-    received = db.execute(select(notes.c.day, notes.c.body, notes.c.sweet).where(
-        notes.c.room_id == room.id, notes.c.giver == incoming).order_by(notes.c.day.desc()))
     sent = mission_list(db, room, me.id)
     today = [m for m in sent if m.day == day]
-    available = bool(day) and scoring.can_offer(today)
+    inbox = mission_list(db, room, incoming)
+    photos = {m.id for m in sent + inbox if m.submitted_at}
+    hidden = photos - set(db.scalars(visible_photos(room).where(evidence.c.mission_id.in_(photos))))
+    available = bool(day) and not suspended(db, room, me.id) and scoring.can_offer(today)
     choices = options(sent) if available else {}
     return s.Play(
+        gallery=gallery(db, room), cases=review(db, room, me), hidden_photos=sorted(hidden),
+        warnings=list(db.scalars(select(reports.c.reason).where(
+            reports.c.room_id == room.id, reports.c.subject == me.id, reports.c.action == "warn"))),
         day=day, cutoff=scoring.cutoff(room, day or room.days),
         score=scoring.total(db, room, me.id),
         sent_note=bool(db.scalar(select(notes.c.day).where(
             notes.c.room_id == room.id, notes.c.giver == me.id, notes.c.day == day))),
-        received_notes=list(received.mappings()), sent=visible(sent),
-        received=visible(mission_list(db, room, incoming)),
+        received_notes=note_history(db, room, incoming), sent_notes=note_history(db, room, me.id),
+        sent=visible(sent),
+        received=visible(inbox),
         next_attempt=len(today) + 1 if available else None,
         choices=choices, suggestion=secrets.choice(list(choices)) if choices else None,
     )
@@ -76,6 +98,8 @@ def turn(pool, identity, now, expected_day=None):
 def send_note(body: s.Note, identity=Depends(room_session), now: datetime = Depends(utc_now),
               pool: Engine = Depends(engine)):
     with turn(pool, identity, now, body.day) as (db, room, me, day):
+        if suspended(db, room, me.id):
+            raise HTTPException(409, "mission_blocked")
         if db.scalar(select(notes.c.day).where(
                 notes.c.room_id == room.id, notes.c.giver == me.id, notes.c.day == day)):
             raise HTTPException(409, "note_sent")
@@ -89,7 +113,7 @@ def offer(body: s.Offer, identity=Depends(room_session), now: datetime = Depends
     with turn(pool, identity, now, body.day) as (db, room, me, day):
         sent = mission_list(db, room, me.id)
         today = [m for m in sent if m.day == day]
-        if not scoring.can_offer(today) or body.attempt != len(today) + 1:
+        if suspended(db, room, me.id) or not scoring.can_offer(today) or body.attempt != len(today) + 1:
             raise HTTPException(409, "mission_blocked")
         if (body.catalog_id is None) == (body.custom is None):
             raise HTTPException(422, "invalid")
@@ -146,6 +170,8 @@ def rate(body: s.Rating, identity=Depends(room_session), now: datetime = Depends
     with turn(pool, identity, now) as (db, room, me, day):
         m = private_mission(db, room, me, body.id, "sender")
         require(m, day, "submitted")
+        if not db.scalar(visible_photos(room).where(missions.c.id == m.id)):
+            raise HTTPException(409, "mission_blocked")
         db.execute(missions.update().where(missions.c.id == m.id).values(
             status="rated", rating=body.rating, rated_at=now))
         scoring.score(db, room, m.recipient, day, "rate:" + m.id, body.rating, now)
@@ -156,7 +182,7 @@ def check_upload(pool, identity, mid, now, jpeg=None):
         m = private_mission(db, room, me, mid, "receiver")
         require(m, day, "accepted")
         if jpeg is not None:
-            db.execute(evidence.insert().values(mission_id=m.id, jpeg=jpeg))
+            db.execute(evidence.insert().values(mission_id=m.id, photo_id=uuid4().hex, jpeg=jpeg))
             db.execute(missions.update().where(missions.c.id == m.id).values(
                 status="submitted", submitted_at=now))
 
@@ -180,11 +206,11 @@ def upload(mid: s.MissionId, jpeg: bytes = Depends(read_photo), identity=Depends
 
 
 @router.get("/evidence/{mid}", response_class=Response)
-def photo(mid: s.MissionId, identity=Depends(room_session), pool: Engine = Depends(engine)):
+def photo(mid: s.MissionId, now: datetime = Depends(utc_now), identity=Depends(room_session), pool: Engine = Depends(engine)):
     with pool.begin() as db:
         room, me = authenticate(db, identity)
         m = private_mission(db, room, me, mid, "pair")
-        data = db.scalar(select(evidence.c.jpeg).where(evidence.c.mission_id == m.id))
-        if not data:
-            raise HTTPException(404, "not_found")
-        return Response(data, media_type="image/jpeg", headers={"X-Content-Type-Options": "nosniff"})
+        scoring.advance(db, room, now)
+        data = db.scalar(select(evidence.c.jpeg).where(
+            evidence.c.mission_id == m.id, evidence.c.mission_id.in_(visible_photos(room))))
+    return image(data)

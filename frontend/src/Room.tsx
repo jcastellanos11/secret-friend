@@ -1,4 +1,5 @@
-import { Game } from "./Game";
+import { Safety, type Action } from "./Safety";
+import { Game, type View } from "./Game";
 import { useState } from "react";
 import i18next from "i18next";
 import type { Dashboard, Settings } from "./api";
@@ -49,15 +50,7 @@ export function Profile({ username }: {username: string}) {
       <input name="nickname" required maxLength={32} autoComplete="nickname"
         defaultValue={Array.from(username).slice(0, 32).join("")} />
     </label>
-    <fieldset>
-      <legend>{t("avatar")}</legend>
-      <div className="grid grid-cols-4 gap-2">
-        {avatars.map((icon, i) => <label className="avatar" key={icon}>
-          <input className="sr-only" type="radio" name="avatar" value={icon} defaultChecked={!i} />
-          <span>{icon}</span>
-        </label>)}
-      </div>
-    </fieldset>
+    <AvatarPicker />
     <Wishes />
   </>;
 }
@@ -108,52 +101,109 @@ export function Summary({ settings: s }: { settings: Settings }) {
   )}</dl>;
 }
 
-export function Room({ roomId, data, action }: {
-  roomId: string;
-  data: Dashboard; action: (path: string, body?: object) => void;
+function AvatarPicker({current = avatars[0]}) {
+  return (
+    <fieldset>
+      <legend>{t("avatar")}</legend>
+      <div className="grid grid-cols-4 gap-2">
+        {avatars.map(icon => <label className="avatar" key={icon}>
+          <input className="sr-only" type="radio" name="avatar" value={icon} defaultChecked={icon === current} />
+          <span>{icon}</span>
+        </label>)}
+      </div>
+    </fieldset>
+  );
+}
+
+const tabs = [
+  ["dashboard", "dashboard", "M3 10 12 3l9 7v11h-7v-7h-4v7H3Z"],
+  ["notes", "notesTab", "M3 5h18v14H3ZM3 6l9 7 9-7"],
+  ["missions", "missions", "M8 4H4v17h16V4h-4M8 2h8v5H8Zm0 12 3 3 5-6"],
+  ["event", "event", "M3 5h18v16H3ZM3 10h18M8 3v4m8-4v4M8 15h2m4 0h2"],
+] as const;
+
+export function Room({ roomId, data, action, username, view, go, rotate, logout, back }: {
+  roomId: string; username: string; data: Dashboard; action: Action;
+  view: View; go: (view: View) => void; rotate: () => void; logout: () => void; back: () => void;
 }) {
-  const { members, recipient, state, settings } = data;
+  const { members, state, settings, play } = data;
   const self = members.find(p => p.id === data.me)!;
   const lobby = state === "lobby";
   const ready = members.length >= 4 && members.some(p => p.role === "moderator");
+  const active = view === "sent" ? "notes" : view === "assigned" ? "missions" : view;
   return <>
-    {data.play && recipient ?
-      <Game key={data.play.day} roomId={roomId} play={data.play} recipient={recipient}
-        settings={settings} action={action} /> : <h1>{t(state)}</h1>}
-    {state === "scheduled" && <p>{t("locked")}</p>}
-    <Summary settings={settings} />
-    {data.invite && <>
-      <strong>{t("roomCode")} · {data.invite}</strong>
-      <LinkField label="link" url={location.origin + "/#invite=" + data.invite} />
-    </>}
-    <div className="flex justify-between items-center gap-2">
-      <h2>{t("players")} · {members.length}/{settings.capacity}</h2>
-      <button type="button" onClick={() => action("me")}>{t("refresh")}</button>
+    <nav className="game-nav" aria-label={t("gameNav")}>
+      {tabs.map(([target, label, path]) => <button key={target}
+        aria-current={active === target ? "page" : undefined} onClick={() => go(target)}>
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+          <path d={path} />
+        </svg>
+        {t(label)}
+      </button>)}
+    </nav>
+    <div className="flex justify-between gap-1">
+      <button className="plain" onClick={back}>← {t("rooms")}</button>
+      <button className="plain" onClick={() => action("me")}>↻ {t("refresh")}</button>
     </div>
-    <ul>{members.map(p => <li key={p.id}>
-      <span className="text-2xl">{p.avatar}</span>
-      <div className="flex-1 min-w-0">
-        <strong>{p.nickname}</strong>{p.id === self.id && " · " + t("you")}
-        {p.role !== "player" && <small>{t(p.role)}</small>}
+    {view === "profile" ? <>
+      <h1>{t("profile")}</h1>
+      <div className="match">
+        <h2>{self.avatar} {self.nickname}</h2>
+        <p>@{username}{self.role !== "player" && " · " + t(self.role)}</p>
       </div>
-      <div className="flex max-w-1/2 flex-col gap-2">
-      {lobby && self.role === "host" && p.role === "player" &&
-        <button onClick={() => action("nominate", {player_id: p.id})}>{t("nominate")}</button>}
-      </div>
-    </li>)}</ul>
-    {lobby && self.role === "nominee" && <button className="primary" onClick={() => action("accept")}>{t("accept")}</button>}
-    {lobby && self.role === "host" && <>
-      {!ready && <small>{t("not_ready")}</small>}
-      <button disabled={!ready} className="primary" onClick={() => {
-        if (confirm(t("confirm"))) action("draw");
-      }}>{t("draw")}</button>
-    </>}
-    {!data.play && <form onSubmit={e => {
-      e.preventDefault();
-      action("wishlist", {wishlist: new FormData(e.currentTarget).get("wishlist")});
-    }}>
-      <Wishes text={data.wishlist} />
-      <button>{t("save")}</button>
-    </form>}
+      <form onSubmit={e => {
+        e.preventDefault();
+        action("avatar", {avatar: new FormData(e.currentTarget).get("avatar")});
+      }}>
+        <AvatarPicker current={self.avatar} />
+        <button>{t("saveAvatar")}</button>
+      </form>
+      {play ? <section className="panel">
+        <strong>{t("wishlist")}</strong>
+        <p className="whitespace-pre-wrap">{data.wishlist || t("none")}</p>
+        <small>{t("wishLocked")}</small>
+      </section> : <form onSubmit={e => {
+        e.preventDefault();
+        action("wishlist", {wishlist: new FormData(e.currentTarget).get("wishlist")});
+      }}>
+        <Wishes text={data.wishlist} />
+        <button>{t("save")}</button>
+      </form>}
+      <h2>{t("accountSettings")}</h2>
+      <button onClick={rotate}>{t("rotate")}</button>
+      <button className="plain" onClick={logout}>{t("exit")}</button>
+    </> : view !== "event" ?
+      <Game key={play?.day} data={data} view={view} go={go} roomId={roomId} action={action} /> :
+      <>
+        <h1>{t(play ? "event" : state)}</h1>
+        {play && <Safety play={play} roomId={roomId} action={action} nickname={self.nickname} />}
+        {state === "scheduled" && <p>{t("locked")}</p>}
+        <Summary settings={settings} />
+        {data.invite && <>
+          <strong>{t("roomCode")} · {data.invite}</strong>
+          <LinkField label="link" url={location.origin + "/#invite=" + data.invite} />
+        </>}
+        <h2>{t("players")} · {members.length}/{settings.capacity}</h2>
+        <ul>{members.map(p => <li key={p.id}>
+          <span className="text-2xl">{p.avatar}</span>
+          <div className="flex-1 min-w-0">
+            <strong>{p.nickname}</strong>{p.id === self.id && " · " + t("you")}
+            {p.role !== "player" && <small>{t(p.role)}</small>}
+          </div>
+          <div className="flex max-w-1/2 flex-col gap-2">
+          {lobby && self.role === "host" && p.role === "player" &&
+            <button onClick={() => action("nominate", {player_id: p.id})}>{t("nominate")}</button>}
+          </div>
+        </li>)}</ul>
+        {lobby && self.role === "nominee" && <button className="primary" onClick={() => action("accept")}>{t("accept")}</button>}
+        {lobby && self.role === "host" && <>
+          {!ready && <small>{t("not_ready")}</small>}
+          <button disabled={!ready} className="primary" onClick={() => {
+            if (confirm(t("confirm"))) action("draw");
+          }}>{t("draw")}</button>
+        </>}
+      </>
+    }
   </>;
 }

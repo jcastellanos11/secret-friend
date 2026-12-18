@@ -11,7 +11,7 @@ from app.clock import utc_now
 from app.main import app
 from app.settle import run
 from app.tables import score_events, settlements
-from test_rooms import POSTGRES, SETTINGS, original_pool, pool, client, lobby, appoint, headers, me, profile
+from test_rooms import PASSWORD, POSTGRES, SETTINGS, original_pool, pool, client, lobby, appoint, headers, me, profile
 
 
 def at(day, hour=0):
@@ -72,6 +72,8 @@ def test_anonymous_note_and_catalog(client, pair):
     assert post(client, giver, "notes", **note, sender="other").status_code == 422
     assert post(client, giver, "notes", **note).status_code == 204
     assert post(client, giver, "notes", **note).status_code == 409
+    assert play(client, giver)["sent_notes"] == [note]
+    assert not play(client, outsider)["sent_notes"]
     assert play(client, recipient)["received_notes"] == [note]
     assert not play(client, outsider)["received_notes"]
     selected = play(client, giver)["suggestion"]
@@ -180,3 +182,159 @@ def test_simultaneous_ratings(client, pair):
         assert sorted(workers.map(rate, [4, 5])) == [204, 409]
     view = play(client, recipient)
     assert view["score"] == view["received"][0]["rating"] in (4, 5)
+
+
+def test_gallery_release_privacy_and_removal(client, pair, pool):
+    from app.tables import evidence
+    giver, receiver, host = pair
+    mid = offer(client, giver)
+    submit(client, receiver, mid)
+    assert post(client, giver, "rate", id=mid, rating=5).status_code == 204
+    with pool.connect() as db:
+        pid = db.scalar(select(evidence.c.photo_id))
+    path = "/api/gallery/" + pid
+    at(2, 20)
+    assert not play(client, host)["gallery"]
+    assert client.get(path, headers=headers(host)).status_code == 404
+    at(2, 21)
+    row, = play(client, host)["gallery"]
+    assert row == dict(id=pid, day=1, avatar="🦊", nickname=me(client, giver)["recipient"]["nickname"])
+    assert pid != mid and client.get(path, headers=headers(host)).status_code == 200
+    other = post(client, host, "rooms", **profile(1), settings=SETTINGS | {"start_date": "2030-01-05"}).json()
+    assert client.get(path, headers=headers(host | other)).status_code == 404
+    assert post(client, host | other, "reports", kind="photo", ref=pid).status_code == 404
+    at(3, 21)
+    assert play(client, giver)["gallery"] == [row]
+    assert post(client, giver, "reports", kind="photo", ref=pid).status_code == 204
+    assert client.get(path, headers=headers(host)).status_code == 404
+    case, = play(client, host)["cases"]
+    review = "/api/reports/" + case["id"]
+    assert client.get(review, headers=headers(giver)).status_code == 404
+    assert client.get(review, headers=headers(host)).status_code == 200
+    assert post(client, host, "resolve", id=case["id"], action="remove").status_code == 204
+    assert client.get(review, headers=headers(host)).status_code == 404
+    assert not play(client, host)["gallery"]
+    with pool.connect() as db:
+        assert not db.scalar(select(evidence.c.photo_id))
+
+
+def test_protected_report_and_warning(client, pair):
+    giver, receiver, host = pair
+    mid = offer(client, giver, custom="User0 do this")
+    report = dict(kind="mission", ref=mid, reason="unsafe")
+    assert post(client, host, "reports", **report).status_code == 404
+    assert post(client, receiver, "reports", **report).status_code == 204
+    assert play(client, giver)["score"] == 0
+    case, = play(client, host)["cases"]
+    assert case == dict(id=case["id"], kind="mission", reason="unsafe", content={"custom": "••• do this"})
+    assert case["id"] != mid
+    resolution = dict(id=case["id"], action="warn")
+    assert post(client, receiver, "resolve", **resolution).status_code == 403
+    assert post(client, host, "resolve", **resolution).status_code == 204
+    assert post(client, host, "resolve", **resolution).status_code == 403
+    assert play(client, giver)["warnings"] == ["unsafe"]
+    assert play(client, giver)["next_attempt"] == 2
+    assert decision(client, receiver, mid, "accept").status_code == 409
+    at(2, 21)
+    assert play(client, receiver)["score"] == 2
+    assert play(client, giver)["score"] == 5
+
+
+@pytest.mark.parametrize("both_involved", [False, True])
+def test_conflict_delegation_and_dismissal(client, monkeypatch, both_involved):
+    keys, _ = lobby(client)
+    appoint(client, keys)
+    host, mod = keys[:2]
+    ids = [me(client, key)["me"] for key in keys]
+    if not both_involved:
+        ids[1], ids[2] = ids[2], ids[1]
+    draw = dict(zip(ids, ids[1:] + ids[:1]))
+    monkeypatch.setattr("app.rooms.draw", lambda players: [draw[p] for p in players])
+    assert post(client, host, "draw").status_code == 204
+    at(2)
+    mid = offer(client, host)
+    receiver = keys[int(me(client, host)["recipient"]["nickname"][-1])]
+    assert post(client, receiver, "reports", kind="mission", ref=mid).status_code == 204
+    assert not play(client, host)["cases"]
+    assert (receiver == mod) == both_involved
+    if both_involved:
+        assert not play(client, mod)["cases"]
+        assert play(client, host)["score"] == 0
+        return
+    case, = play(client, mod)["cases"]
+    args = dict(id=case["id"], action="dismiss")
+    assert post(client, host, "resolve", **args).status_code == 403
+    assert post(client, mod, "resolve", **args).status_code == 204
+    assert post(client, mod, "resolve", **args).status_code == 403
+    assert play(client, host)["score"] == 1
+    assert play(client, receiver)["received"][0]["status"] == "protected"
+
+
+def test_suppressed_evidence_and_cleanup(client, pair, pool):
+    from app.tables import evidence
+    giver, receiver, host = pair
+    mid = offer(client, giver)
+    submit(client, receiver, mid)
+    assert post(client, giver, "reports", kind="photo", ref=mid).status_code == 204
+    assert client.get("/api/evidence/" + mid, headers=headers(giver)).status_code == 404
+    assert post(client, giver, "rate", id=mid, rating=1).status_code == 409
+    run(pool, at(2, 21))
+    assert play(client, giver)["score"] == 6
+    assert play(client, receiver)["score"] == 0
+    assert not play(client, host)["gallery"]
+    case, = play(client, host)["cases"]
+    assert post(client, host, "resolve", id=case["id"], action="dismiss").status_code == 204
+    assert play(client, host)["gallery"]
+    run(pool, datetime(2030, 2, 7, tzinfo=timezone.utc))
+    with pool.connect() as db:
+        assert not db.scalar(select(evidence.c.photo_id))
+
+
+def test_expulsion_suspends_only_two_edges(client, pair, pool):
+    from app.tables import assignments
+    giver, receiver, host = pair
+    mid = offer(client, giver)
+    submit(client, receiver, mid)
+    assert post(client, giver, "notes", day=1, body="Test").status_code == 204
+    assert post(client, receiver, "reports", kind="note", ref="1").status_code == 204
+    assert not play(client, receiver)["received_notes"]
+    case, = play(client, host)["cases"]
+    args = dict(id=case["id"], action="expel")
+    assert post(client, host, "resolve", **args).status_code == 422
+    assert post(client, host, "resolve", **args, confirmed=True).status_code == 204
+    assert client.get("/api/account", headers=headers(giver)).status_code == 401
+    assert play(client, receiver)["score"] == 3
+    fresh = client.post("/api/login", json=dict(username=giver["username"], password=PASSWORD)).json()
+    assert client.get("/api/me", headers=headers(giver | fresh)).status_code == 403
+    assert not client.get("/api/account", headers=headers(fresh)).json()["rooms"]
+    # A reciprocal draw suspends both roles of the same neighbor.
+    if me(client, receiver)["recipient"] is None:
+        assert post(client, receiver, "notes", day=1, body="blocked").status_code == 409
+        assert post(client, receiver, "missions", day=1, attempt=1, custom="blocked").status_code == 409
+    else:
+        assert play(client, receiver)["next_attempt"] == 1
+    run(pool, at(3, 21))
+    with pool.connect() as db:
+        pairs = db.execute(select(assignments)).all()
+        assert len(pairs) == 4 and sum(p.suspended for p in pairs) == 2
+        events = db.execute(select(score_events)).all()
+        for p in pairs:
+            if p.suspended:
+                assert not any((e.player_id == p.giver and e.event == "missed_assignment")
+                               or (e.player_id == p.recipient and e.event == "no_mission") for e in events)
+
+
+def test_owner_withdrawal_at_final_cutoff(client, pair):
+    giver, receiver, host = pair
+    at(6, 14)
+    mid = offer(client, giver)
+    submit(client, receiver, mid)
+    assert post(client, host, "withdraw", id=mid).status_code == 404
+    assert not play(client, host)["gallery"]
+    at(6, 15)
+    item, = play(client, host)["gallery"]
+    assert item["day"] == 5
+    assert post(client, receiver, "withdraw", id=mid).status_code == 204
+    assert client.get("/api/gallery/" + item["id"], headers=headers(host)).status_code == 404
+    assert client.get("/api/evidence/" + mid, headers=headers(giver)).status_code == 404
+    assert play(client, receiver)["received"][0]["rating"] == 3

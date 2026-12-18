@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: P0 complete. P1 awaits manual multiplayer verification. P2 implemented. PostgreSQL and browser acceptance remain pending. Deliver one vertical slice at a time. The original few-hour goal is a prototype target, not a guarantee for the expanded MVP. No phase may silently relax authorization, anonymity, deadline or privacy requirements.
+Status: P0 complete. P1 awaits manual multiplayer verification. P2 and P3 implemented. PostgreSQL and browser acceptance remain pending. Deliver one vertical slice at a time. The original few-hour goal is a prototype target, not a guarantee for the expanded MVP. No phase may silently relax authorization, anonymity, deadline or privacy requirements.
 
 ## P0 — Foundation (complete)
 
@@ -47,13 +47,24 @@ P2 uses the development seed, PostgreSQL-backed private JPEGs and the documented
 
 - [x] Isolated backend suite passed 24 tests, with two PostgreSQL-only skips and one deprecation warning. Coverage includes mixed attempts, ordinary and protected declines, metadata removal, pair and room authorization, duplicate writes, repeated settlement, expiration and the final-day cutoff. All 12 frontend tests and the production build passed.
 - [ ] [Apply revision 0004_gameplay and run PostgreSQL tests](README.md#upgrade-existing-rooms), including concurrent ratings and join/draw. Only offline SQL generation and isolated migration fixtures have been verified for P2.
-- [ ] Complete [manual P2 multiplayer verification](README.md#p2-verification) in separate browser profiles. No P3 functionality is included.
+- [ ] Complete [manual P2 multiplayer verification](README.md#p2-verification) in separate browser profiles.
 
 ## P3 — Daily experience and moderation
-- [ ] Daily gallery, uploader attribution only; private photos and metadata stripping.
-- [ ] Report queue, conflict routing, warning/removal/expulsion and relationship suspension.
-- [ ] Minimal scheduled settlement and retention cleanup plus catch-up on request.
+
+Use independent random photo IDs for stable daily ordering. Apply the documented retention default from the scheduled local reveal time. Safety reports use optional categories, with anonymous review and confirmed expulsion. Existing global accounts retain access to other rooms after signing in again.
+
+- [x] Daily gallery, uploader attribution only; private photos and metadata stripping.
+- [x] Report queue, conflict routing, warning/removal/expulsion and relationship suspension.
+- [x] Minimal scheduled settlement and retention cleanup plus catch-up on request.
+- [x] Isolated backend suite passed 31 tests with two PostgreSQL-only skips and one deprecation warning. All 12 frontend tests and the production build passed. Alembic rendered the PostgreSQL SQL offline.
+- [ ] Apply revision `0005_moderation`, run the live PostgreSQL tests and finish [manual multiplayer checks](README.md#p3-verification).
 - Acceptance: gallery hidden until cutoff; no sender, mission text, rating or timestamps exposed; cross-room access denied; safety declines penalty-free; moderator cannot rule on own report; expelled token revoked; innocent roles protected.
+
+## Game navigation refinement
+
+Keep the four game sections separate from the room profile. Show each participant their own sent notes and allow avatar changes within the selected room. Wishlist editing retains the existing start deadline.
+
+The mobile bottom bar and desktop navigation are implemented in EN/ES/TR. The isolated backend suite passed 31 tests with two PostgreSQL skips. All 12 frontend tests, the production build and 21 static room view and language checks passed. Browser layout and interaction checks remain manual.
 
 ## P4 — Final experience
 - [ ] Final voting window, guess/unknown and optional favorite vote, reveal transaction, leaderboard and 17 awards.

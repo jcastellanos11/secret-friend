@@ -6,6 +6,7 @@ import {
   type Account, type Credentials, type Dashboard, type Intent, type Settings,
 } from "./api";
 import { Configuration, LinkField, PasswordFields, Profile, Room, Summary } from "./Room";
+import type { View } from "./Game";
 import { resources } from "./messages";
 import "./style.css";
 
@@ -32,6 +33,7 @@ function App() {
   const [code, setCode] = useState("");
   const [preview, setPreview] = useState<Preview>();
   const [roomId, setRoomId] = useState("");
+  const [view, setView] = useState<View>("dashboard");
   const [data, setData] = useState<Dashboard>();
   const [backup, setBackup] = useState("");
   const [busy, setBusy] = useState(true);
@@ -70,8 +72,9 @@ function App() {
   }
 
   async function openRoom(id: string) {
-    const view = await request<Dashboard>("me", undefined, restoreSession(), id);
-    setData(view);
+    const room = await request<Dashboard>("me", undefined, restoreSession(), id);
+    if (page !== "room" || id !== roomId) setView(room.play ? "dashboard" : "event");
+    setData(room);
     setRoomId(id);
     navigate("room");
   }
@@ -168,7 +171,8 @@ function App() {
     void run(async () => {
       if (path !== "me") await request(path, body, restoreSession(), roomId);
       await openRoom(roomId);
-      if (path === "wishlist") setMessage("updated");
+      if (path === "wishlist" || path === "avatar") setMessage("updated");
+      if (path === "reports") setMessage("reported");
     });
   }
 
@@ -178,7 +182,21 @@ function App() {
     <button onClick={() => start("create")}>{t("create")}</button>
   </>;
 
-  return <main>
+  function go(next: View) {
+    setMessage("");
+    setView(next);
+    window.scrollTo(0, 0);
+  }
+
+  function logout() {
+    void run(async () => {
+      await request("logout", {}, restoreSession());
+      clearSession();
+    });
+  }
+
+  const self = page === "room" && data?.members.find(p => p.id === data.me);
+  return <main className={self ? "game-shell" : undefined}>
     <header>
       <strong><span aria-hidden="true">✦ </span>{t("home")}</strong>
       <div role="group" aria-label={t("language")}>
@@ -189,11 +207,11 @@ function App() {
             setLanguage(lang);
           }}>{lang.toUpperCase()}</button>)}
       </div>
-      {page !== "backup" && (account ?
-        <button disabled={busy} onClick={() => void run(async () => {
-          await request("logout", {}, restoreSession());
-          clearSession();
-        })}>{t("exit")}</button> :
+      {self ? <button className="profile-button" disabled={busy} aria-label={t("profile")}
+        title={t("profile")} aria-pressed={view === "profile"} onClick={() => go("profile")}>
+        {self.avatar}
+      </button> : page !== "backup" && (account ?
+        <button disabled={busy} onClick={logout}>{t("exit")}</button> :
         <button disabled={busy} onClick={() => navigate("login")}>{t("login")}</button>)}
     </header>
     <fieldset className="card" disabled={busy} aria-busy={busy}>
@@ -226,8 +244,8 @@ function App() {
           <button className="plain" onClick={() => navigate("rotate")}>{t("rotate")}</button>
         </> : <button onClick={back}>{t("refresh")}</button>}
       </> : page === "room" && data ? <>
-        <button className="plain self-start" onClick={back}>← {t("rooms")}</button>
-        <Room roomId={roomId} key={roomId} data={data} action={action} />
+        <Room roomId={roomId} key={roomId} data={data} action={action} view={view} go={go}
+          username={account!.username} rotate={() => navigate("rotate")} logout={logout} back={back} />
       </> : page === "backup" ? <>
         <h1>{t("backup")}</h1>
         <p>{t("backupHelp")}</p>

@@ -1,0 +1,195 @@
+"""Room-only gallery and safety review. All changes use the gameplay room lock."""
+from datetime import datetime
+import re
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import Engine, select
+
+from . import schemas as s, scoring
+from .auth import authenticate, engine, room_session
+from .clock import utc_now
+from .tables import accounts, assignments, evidence, missions, notes, players, reports, settlements
+
+router = APIRouter(prefix="/api")
+
+
+def visible_photos(room):
+    pending = select(reports.c.ref).where(
+        reports.c.room_id == room.id, reports.c.kind == "photo", reports.c.action.is_(None))
+    return select(evidence.c.mission_id).select_from(evidence).join(missions).where(
+        missions.c.room_id == room.id, evidence.c.mission_id.not_in(pending))
+
+
+def published(room):
+    released = select(settlements.c.day).where(settlements.c.room_id == room.id)
+    return (visible_photos(room).join(assignments).join(players, players.c.id == assignments.c.recipient)
+            .where(missions.c.day.in_(released), missions.c.status.in_(["rated", "auto_rated"]),
+                   players.c.expelled_at.is_(None), evidence.c.photo_id.is_not(None)))
+
+
+def gallery(db, room):
+    query = published(room).with_only_columns(
+        evidence.c.photo_id.label("id"), missions.c.day, players.c.nickname, players.c.avatar
+    ).order_by(missions.c.day.desc(), evidence.c.photo_id)
+    return list(db.execute(query).mappings())
+
+
+def queue(db, room, me):
+    if me.role not in ("host", "moderator"):
+        return []
+    host = db.scalar(select(players.c.id).where(
+        players.c.room_id == room.id, players.c.role == "host", players.c.expelled_at.is_(None)))
+    pending = db.execute(select(reports).where(
+        reports.c.room_id == room.id, reports.c.action.is_(None)).order_by(reports.c.created_at))
+    return [case for case in pending
+            if me.id not in (case.reporter, case.subject)
+            and (me.id == host or not host or host in (case.reporter, case.subject))]
+
+
+def review(db, room, me):
+    if me.role not in ("host", "moderator"):
+        return None
+    names = db.scalars(select(players.c.nickname).where(players.c.room_id == room.id))
+    redact = re.compile("|".join(map(re.escape, sorted(names, key=len, reverse=True))), re.I)
+    result = []
+    for case in queue(db, room, me):
+        content = {}
+        if case.kind == "mission":
+            content = db.scalar(select(missions.c.prompt).where(
+                missions.c.room_id == room.id, missions.c.id == case.ref))
+        elif case.kind == "note":
+            content = {"custom": db.scalar(select(notes.c.body).where(
+                notes.c.room_id == room.id, notes.c.giver == case.subject, notes.c.day == int(case.ref)))}
+        result.append(s.Case(id=case.id, kind=case.kind, reason=case.reason,
+                             content={k: redact.sub("•••", v) for k, v in content.items()}))
+    return result
+
+
+def image(data):
+    if not data:
+        raise HTTPException(404, "not_found")
+    return Response(data, media_type="image/jpeg", headers={"X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/gallery/{pid}", response_class=Response)
+def gallery_photo(pid: s.MissionId, identity=Depends(room_session), pool: Engine = Depends(engine),
+                  now: datetime = Depends(utc_now)):
+    with pool.begin() as db:
+        room, _ = authenticate(db, identity)
+        scoring.advance(db, room, now)
+        mid = db.scalar(published(room).where(evidence.c.photo_id == pid))
+        data = db.scalar(select(evidence.c.jpeg).where(evidence.c.mission_id == mid))
+    return image(data)
+
+
+@router.get("/reports/{rid}", response_class=Response)
+def review_photo(rid: s.MissionId, identity=Depends(room_session), pool: Engine = Depends(engine),
+                 now: datetime = Depends(utc_now)):
+    with pool.begin() as db:
+        room, me = authenticate(db, identity)
+        scoring.advance(db, room, now)
+        mid = next((c.ref for c in queue(db, room, me) if c.id == rid and c.kind == "photo"), None)
+        data = db.scalar(select(evidence.c.jpeg).where(evidence.c.mission_id == mid))
+    return image(data)
+
+
+def photo_target(db, room, me, ref):
+    # A private mission reference is only usable by the giver.
+    private = visible_photos(room).where(missions.c.giver == me.id, missions.c.id == ref)
+    mid = db.scalar(private) or db.scalar(published(room).where(evidence.c.photo_id == ref))
+    subject = db.scalar(select(assignments.c.recipient).join(missions).where(
+        missions.c.room_id == room.id, missions.c.id == mid))
+    return mid, subject
+
+
+@router.post("/reports", status_code=204)
+def report(body: s.Report, identity=Depends(room_session), pool: Engine = Depends(engine),
+           now: datetime = Depends(utc_now)):
+    with pool.begin() as db:
+        room, me = authenticate(db, identity)
+        scoring.advance(db, room, now)
+        ref, subject = body.ref, None
+        if body.kind == "photo":
+            ref, subject = photo_target(db, room, me, ref)
+        elif body.kind == "note" and len(ref) <= 2:
+            subject = db.scalar(select(notes.c.giver).join(assignments).where(
+                notes.c.room_id == room.id, assignments.c.recipient == me.id, notes.c.day == int(ref)))
+        elif body.kind == "mission":
+            m = db.execute(select(missions).join(assignments).where(
+                missions.c.room_id == room.id, missions.c.id == ref,
+                assignments.c.recipient == me.id)).first()
+            if m and m.status in ("offered", "accepted", "protected"):
+                subject = m.giver
+                if m.status != "protected":
+                    db.execute(missions.update().where(missions.c.id == ref).values(status="protected"))
+                    scoring.score(db, room, subject, m.day, "reverse:" + ref, -scoring.ASSIGN, now)
+        if not subject or subject == me.id:
+            raise HTTPException(404, "not_found")
+        if db.scalar(select(reports.c.id).where(
+                reports.c.room_id == room.id, reports.c.reporter == me.id,
+                reports.c.kind == body.kind, reports.c.ref == ref)):
+            raise HTTPException(409, "alreadyReported")
+        db.execute(reports.insert().values(id=uuid4().hex, room_id=room.id, reporter=me.id,
+                   subject=subject, kind=body.kind, ref=ref, reason=body.reason, created_at=now))
+
+
+def remove_photo(db, mid):
+    db.execute(evidence.delete().where(evidence.c.mission_id == mid))
+    # Unrated evidence can no longer be evaluated. Keep already earned ratings.
+    db.execute(missions.update().where(missions.c.id == mid, missions.c.status == "submitted")
+               .values(status="expired"))
+
+
+@router.post("/withdraw", status_code=204)
+def withdraw(body: s.PhotoTarget, identity=Depends(room_session), pool: Engine = Depends(engine),
+             now: datetime = Depends(utc_now)):
+    with pool.begin() as db:
+        room, me = authenticate(db, identity)
+        scoring.advance(db, room, now)
+        if not db.scalar(select(missions.c.id).join(assignments).join(evidence).where(
+                missions.c.room_id == room.id, missions.c.id == body.id, assignments.c.recipient == me.id)):
+            raise HTTPException(404, "not_found")
+        remove_photo(db, body.id)
+
+
+def expel(db, room, subject, now):
+    account = db.scalar(players.update().where(players.c.room_id == room.id, players.c.id == subject,
+                        players.c.expelled_at.is_(None)).values(expelled_at=now).returning(players.c.account_id))
+    if not account:
+        raise HTTPException(409, "not_found")
+    db.execute(accounts.update().where(accounts.c.id == account).values(session_hash=None))
+    pairs = db.execute(assignments.update().where(
+        assignments.c.room_id == room.id, ~assignments.c.suspended,
+        (assignments.c.giver == subject) | (assignments.c.recipient == subject)
+    ).values(suspended=True).returning(assignments.c.giver, assignments.c.recipient)).all()
+    for pair in pairs:
+        pending = db.execute(select(missions).where(
+            missions.c.room_id == room.id, missions.c.giver == pair.giver,
+            missions.c.status.in_(scoring.PENDING))).first()
+        if pending and pending.status == "submitted" and pair.recipient != subject:
+            scoring.auto_rate(db, room, pending, pair.recipient, now)
+        elif pending:
+            db.execute(missions.update().where(missions.c.id == pending.id).values(status="expired"))
+
+
+@router.post("/resolve", status_code=204)
+def resolve(body: s.Resolution, identity=Depends(room_session), pool: Engine = Depends(engine),
+            now: datetime = Depends(utc_now)):
+    with pool.begin() as db:
+        room, me = authenticate(db, identity)
+        scoring.advance(db, room, now)
+        case = next((c for c in queue(db, room, me) if c.id == body.id), None)
+        if not case:
+            raise HTTPException(403, "forbidden")
+        if body.action == "expel":
+            if not body.confirmed:
+                raise HTTPException(422, "invalid")
+            expel(db, room, case.subject, now)
+        if case.kind == "mission" and body.action == "dismiss":
+            day = db.scalar(select(missions.c.day).where(missions.c.id == case.ref))
+            scoring.score(db, room, case.subject, day, "restore:" + case.ref, scoring.ASSIGN, now)
+        if case.kind == "photo" and body.action != "dismiss":
+            remove_photo(db, case.ref)
+        db.execute(reports.update().where(reports.c.id == case.id).values(
+            reviewer=me.id, action=body.action, resolved_at=now))
