@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -139,11 +139,66 @@ class Member(BaseModel):
     role: Literal["host", "player", "nominee", "moderator"]
 
 
+Sweet = Literal["donut", "candy", "chocolate", "coffee"]
+MissionId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
+Prompt = dict[str, str]
+
+
+class DayInput(Input):
+    day: int = Field(strict=True, ge=1, le=14)
+
+
+class Note(DayInput):
+    body: Annotated[str, StringConstraints(strip_whitespace=True),
+                    Field(min_length=1, max_length=500, pattern=r"^[^\x00]*$")]
+    sweet: Sweet | None = None
+
+
+class Offer(DayInput):
+    attempt: int = Field(strict=True, ge=1, le=8)
+    catalog_id: str | None = Field(None, max_length=64)
+    custom: Annotated[str, StringConstraints(strip_whitespace=True),
+                      Field(min_length=1, max_length=300, pattern=r"^[^\x00]*$")] | None = None
+
+
+class Decision(Input):
+    id: MissionId
+    decision: Literal["accept", "reject", "protect"]
+
+
+class Rating(Input):
+    id: MissionId
+    rating: int = Field(strict=True, ge=1, le=5)
+
+
+class Mission(BaseModel):
+    id: str
+    day: int
+    prompt: Prompt
+    status: Literal["offered", "accepted", "rejected", "protected", "submitted",
+                    "rated", "auto_rated", "expired"]
+    rating: int | None
+
+
+class Play(BaseModel):
+    day: int
+    cutoff: datetime
+    score: int
+    sent_note: bool
+    received_notes: list[Note]
+    sent: list[Mission]
+    received: list[Mission]
+    next_attempt: int | None
+    choices: dict[str, Prompt]
+    suggestion: str | None
+
+
 class Dashboard(BaseModel):
     settings: Settings
-    state: Literal["lobby", "scheduled", "active"]
+    state: Literal["lobby", "scheduled", "active", "ended"]
     me: str
     wishlist: str
     members: list[Member]
     invite: str | None
     recipient: Profile | None
+    play: Play | None = None

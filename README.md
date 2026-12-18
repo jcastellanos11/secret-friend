@@ -2,7 +2,7 @@
 
 A mobile-first multiplayer social game inspired by Colombian Amigo Secreto and its tradition of anonymous daily surprises (*endulzadas*). Players exchange kindness, challenge each other, protect their identities and create a shared memory album. It is not tied to Christmas or any holiday.
 
-**Status:** P0 complete. P1.2 global accounts and room navigation implemented. Local PostgreSQL migration and manual multiplayer acceptance pending. No deployment. The final product name is undecided.
+**Status:** P0 complete. P2 private daily gameplay implemented. Local PostgreSQL and manual multiplayer acceptance pending. No deployment. The final product name is undecided.
 
 ## MVP experience
 
@@ -112,12 +112,13 @@ The health check returns status `ok` and a UTC timestamp. It is available direct
 
 ### Upgrade existing rooms
 
-Keep any original passwordless sessions open. Stop the old API before upgrading. Run the following from the repository root with the local PostgreSQL service running.
+Keep any original passwordless sessions open. Back up local data and stop the old API before upgrading. After restart, settlement includes elapsed days in previously drawn rooms, even if those days predate P2. Run the following from the repository root with the local PostgreSQL service running.
 
 ```sh
 cd backend
+.venv/bin/python -m pip install -r requirements.txt
 .venv/bin/alembic upgrade head
-TEST_POSTGRES=1 .venv/bin/python -m pytest -q tests/test_rooms.py
+TEST_POSTGRES=1 .venv/bin/python -m pytest -q
 ```
 
 Restart the API and Vite with the commands above. PostgreSQL tests create and remove isolated test schemas and require permission to do so.
@@ -134,6 +135,22 @@ The owner previously verified 17 PostgreSQL tests for P1. For P1.2, isolated bac
 2. Log out and log in without an invitation. Confirm direct entry with one room and My rooms with zero or multiple rooms. Reopen while signed in and verify My rooms. Join a second room and check distinct roles and wishes.
 3. Use **Refresh** for lobby changes. Have a nominee accept the moderator role. Draw before the selected date. Verify membership locks and private matches remain hidden until room-local midnight.
 4. Recover one account using its code. Check that the prior session and code fail, both memberships remain, and each private match stays the same after midnight.
+
+## P2 private daily play
+
+Use the [upgrade commands](#upgrade-existing-rooms) before restarting the API. Revision `0004_gameplay` adds notes, missions, private JPEG evidence, score events and day settlements. It has no automatic downgrade.
+
+- Open an active room and use **Received** to read anonymous notes and accept or decline a mission. A safety decline cancels the mission without counting toward ordinary declines. Use **Send & rate** to send a daily note with an optional sweet, choose or preview a random mission, write a custom challenge or rate submitted evidence. Refresh to see another player's changes. Earlier missions remain private.
+- The server uses the eight unreviewed development entries in `data/missions.example.json`. Catalog prompts are saved in all three languages and excluded from selection until the catalog is exhausted. Custom prompts and notes stay as written. Replace the seed with an approved catalog before release.
+- The backend accepts one still JPEG, PNG or WebP up to 5 MB and 24 megapixels per accepted mission. Pillow applies orientation and re-encodes to JPEG at up to 1600 pixels on the longest edge. Only the resulting bytes are stored, in PostgreSQL for this MVP. Authenticated reads check room membership and the specific mission pair. Responses are non-cacheable. No public files, gallery, retention cleanup or storage quotas are provided. Use disposable evidence and avoid personal information.
+- The API checks overdue rooms every minute while running and catches up on dashboard access and gameplay writes. To run one pass independently use `(cd backend && .venv/bin/python -m app.settle)`. Room locks and per-day settlement records protect retries. Cutoffs follow local midnight, except on the final day when activity ends at the configured voting time. P2 stops there.
+- See [scoring](docs/SCORING.md) for values. The proposed inactivity, compensation and triple-decline defaults are active. Ordinary declines keep the assignment point. A protected cancellation reverses it. If only protected cancellations occurred, the recipient gets compensation and the sender gets no inactivity penalty because responsibility has not been established. Moderation remains deferred.
+
+### P2 verification
+
+Isolated backend tests passed (24 passed, two PostgreSQL concurrency tests skipped, one Starlette/AnyIO warning). All 12 frontend tests and the production build passed. Alembic rendered the PostgreSQL revision SQL offline. Pillow 13.0.0 was installed from a local runtime copy because pip could not fetch it from the registry. The live migration and multiplayer browser flow remain unverified.
+
+After the four-player check, send a note and mission, refresh the recipient, accept and submit a test photo. Rate it from the sender profile. Verify the score and next assignment, retry a duplicate action, check privacy from an unrelated profile and confirm the final-day cutoff. The isolated tests use an injected clock to cross deadlines.
 
 Production: build the frontend, deploy the API, apply migrations, configure private object storage, configure exact CORS origins and HTTPS, verify retention cleanup and run a multi-player smoke test. No real player data in development seeds.
 

@@ -1,0 +1,1606 @@
+{
+  "status": "development_seed_unreviewed",
+  "release_requirement": "100–200 owner-reviewed missions, with English, Spanish and Turkish translations",
+  "missions": [
+    {
+      "id": "orange",
+      "category": "observation",
+      "text": {
+        "en": "Take a photo of something orange.",
+        "es": "Toma una foto de algo de color naranja.",
+        "tr": "Turuncu renkte bir şeyin fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "three-colors",
+      "category": "observation",
+      "text": {
+        "en": "Arrange three objects of different colors and take a photo.",
+        "es": "Organiza tres objetos de colores distintos y toma una foto.",
+        "tr": "Farklı renklerde üç nesneyi düzenle ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "round-shape",
+      "category": "observation",
+      "text": {
+        "en": "Photograph an everyday object that is perfectly round.",
+        "es": "Fotografía un objeto cotidiano que sea completamente redondo.",
+        "tr": "Tam yuvarlak olan gündelik bir nesnenin fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "striped-pattern",
+      "category": "observation",
+      "text": {
+        "en": "Find something with stripes and photograph its pattern.",
+        "es": "Encuentra algo con rayas y fotografía su patrón.",
+        "tr": "Çizgili bir şey bul ve deseninin fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "tiny-detail",
+      "category": "observation",
+      "text": {
+        "en": "Take a close-up photo of a small detail on an ordinary object.",
+        "es": "Toma una foto de cerca de un pequeño detalle de un objeto cotidiano.",
+        "tr": "Sıradan bir nesnenin küçük bir ayrıntısını yakından fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "matching-colors",
+      "category": "observation",
+      "text": {
+        "en": "Find two unrelated objects of the same color and photograph them together.",
+        "es": "Encuentra dos objetos distintos del mismo color y fotografíalos juntos.",
+        "tr": "Aynı renkte iki farklı nesne bul ve birlikte fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "triangle-hunt",
+      "category": "observation",
+      "text": {
+        "en": "Find a triangular shape on an object and photograph it.",
+        "es": "Encuentra una forma triangular en un objeto y fotografíala.",
+        "tr": "Bir nesnenin üzerinde üçgen bir şekil bul ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "interesting-shadow",
+      "category": "observation",
+      "text": {
+        "en": "Photograph an interesting shadow cast by an everyday object.",
+        "es": "Fotografía una sombra interesante proyectada por un objeto cotidiano.",
+        "tr": "Gündelik bir nesnenin oluşturduğu ilginç bir gölgeyi fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "soft-texture",
+      "category": "observation",
+      "text": {
+        "en": "Photograph the texture of something soft.",
+        "es": "Fotografía la textura de algo suave.",
+        "tr": "Yumuşak bir şeyin dokusunu fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "shiny-object",
+      "category": "observation",
+      "text": {
+        "en": "Photograph something shiny without showing people's reflections.",
+        "es": "Fotografía algo brillante sin mostrar reflejos de personas.",
+        "tr": "İnsanların yansımalarını göstermeden parlak bir şeyi fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "symmetry",
+      "category": "observation",
+      "text": {
+        "en": "Find a symmetrical object and photograph it straight on.",
+        "es": "Encuentra un objeto simétrico y fotografíalo de frente.",
+        "tr": "Simetrik bir nesne bul ve tam karşıdan fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "blue-collection",
+      "category": "observation",
+      "text": {
+        "en": "Arrange two or more blue objects and photograph them.",
+        "es": "Organiza dos o más objetos azules y toma una foto.",
+        "tr": "İki veya daha fazla mavi nesneyi bir araya getir ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "tiny-and-large",
+      "category": "observation",
+      "text": {
+        "en": "Photograph a small object next to a much larger one.",
+        "es": "Fotografía un objeto pequeño junto a otro mucho más grande.",
+        "tr": "Küçük bir nesneyi çok daha büyük bir nesnenin yanında fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "repeating-shapes",
+      "category": "observation",
+      "text": {
+        "en": "Find a repeating pattern of shapes and photograph it.",
+        "es": "Encuentra un patrón de formas repetidas y fotografíalo.",
+        "tr": "Tekrarlanan şekillerden oluşan bir desen bul ve fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "letter-shape",
+      "category": "observation",
+      "text": {
+        "en": "Find an object that resembles a letter and photograph it.",
+        "es": "Encuentra un objeto que se parezca a una letra y fotografíalo.",
+        "tr": "Bir harfe benzeyen nesne bul ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "transparent-object",
+      "category": "observation",
+      "text": {
+        "en": "Photograph a transparent or translucent object.",
+        "es": "Fotografía un objeto transparente o translúcido.",
+        "tr": "Şeffaf veya yarı saydam bir nesneyi fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "unexpected-heart",
+      "category": "observation",
+      "text": {
+        "en": "Find a heart-shaped detail and photograph it.",
+        "es": "Encuentra un detalle con forma de corazón y fotografíalo.",
+        "tr": "Kalp şeklinde bir ayrıntı bul ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "diagonal-lines",
+      "category": "observation",
+      "text": {
+        "en": "Photograph an object or arrangement with diagonal lines.",
+        "es": "Fotografía un objeto o una composición con líneas diagonales.",
+        "tr": "Çapraz çizgileri olan bir nesneyi veya düzenlemeyi fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "black-and-white",
+      "category": "observation",
+      "text": {
+        "en": "Arrange one black object and one white object and photograph them.",
+        "es": "Coloca un objeto negro junto a uno blanco y fotografíalos.",
+        "tr": "Siyah bir nesne ile beyaz bir nesneyi yan yana koy ve fotoğraflarını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "old-and-new",
+      "category": "observation",
+      "text": {
+        "en": "Photograph an older everyday object beside a newer one.",
+        "es": "Fotografía un objeto cotidiano antiguo junto a uno más nuevo.",
+        "tr": "Eski bir gündelik nesneyi daha yeni bir nesnenin yanında fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "unexpected-reflection",
+      "category": "observation",
+      "text": {
+        "en": "Capture a reflection of an object without including faces or private details.",
+        "es": "Captura el reflejo de un objeto sin incluir rostros ni detalles privados.",
+        "tr": "Yüzleri veya özel bilgileri göstermeden bir nesnenin yansımasını fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "square-frame",
+      "category": "observation",
+      "text": {
+        "en": "Place a square object in the center of a photo.",
+        "es": "Coloca un objeto cuadrado en el centro de una foto.",
+        "tr": "Kare bir nesneyi fotoğrafın ortasına yerleştir."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "light-and-dark",
+      "category": "observation",
+      "text": {
+        "en": "Photograph two objects, one light-colored and one dark-colored, side by side.",
+        "es": "Fotografía dos objetos uno al lado del otro, uno claro y otro oscuro.",
+        "tr": "Biri açık renkli, diğeri koyu renkli iki nesneyi yan yana fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "circle-inside-circle",
+      "category": "observation",
+      "text": {
+        "en": "Find or arrange two circular shapes, one inside the other, and photograph them.",
+        "es": "Encuentra o coloca dos formas circulares, una dentro de otra, y fotografíalas.",
+        "tr": "Biri diğerinin içinde olan iki dairesel şekil bul veya düzenle ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "paper-heart",
+      "category": "creativity",
+      "text": {
+        "en": "Make a small paper heart and photograph it.",
+        "es": "Haz un pequeño corazón de papel y fotografíalo.",
+        "tr": "Kâğıttan küçük bir kalp yap ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "paper-boat",
+      "category": "creativity",
+      "text": {
+        "en": "Fold a paper boat and photograph it on a dry surface.",
+        "es": "Dobla un barco de papel y fotografíalo sobre una superficie seca.",
+        "tr": "Kâğıttan bir tekne katla ve kuru bir yüzeyde fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "mini-landscape",
+      "category": "creativity",
+      "text": {
+        "en": "Draw a tiny landscape using only two colors and photograph it.",
+        "es": "Dibuja un pequeño paisaje usando solo dos colores y fotografíalo.",
+        "tr": "Yalnızca iki renk kullanarak küçük bir manzara çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "object-robot",
+      "category": "creativity",
+      "text": {
+        "en": "Arrange everyday objects into a robot shape and photograph it.",
+        "es": "Organiza objetos cotidianos para formar un robot y fotografíalo.",
+        "tr": "Gündelik nesnelerle bir robot şekli oluştur ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "paper-flower",
+      "category": "creativity",
+      "text": {
+        "en": "Draw or fold a paper flower and photograph it.",
+        "es": "Dibuja o dobla una flor de papel y fotografíala.",
+        "tr": "Kâğıda bir çiçek çiz veya kâğıttan bir çiçek katla ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "invented-flag",
+      "category": "creativity",
+      "text": {
+        "en": "Design a flag for an imaginary island and photograph your drawing.",
+        "es": "Diseña una bandera para una isla imaginaria y fotografía tu dibujo.",
+        "tr": "Hayalî bir ada için bayrak tasarla ve çiziminin fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "bookmark",
+      "category": "creativity",
+      "text": {
+        "en": "Make a simple bookmark from scrap paper and photograph it.",
+        "es": "Haz un marcapáginas sencillo con papel reutilizado y fotografíalo.",
+        "tr": "Artık kâğıttan basit bir kitap ayracı yap ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "three-panel-comic",
+      "category": "creativity",
+      "text": {
+        "en": "Draw a short comic in three panels and photograph it.",
+        "es": "Dibuja una historieta breve en tres viñetas y fotografíala.",
+        "tr": "Üç karelik kısa bir çizgi hikâye çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "paper-crown",
+      "category": "creativity",
+      "text": {
+        "en": "Make a crown from folded paper and photograph it.",
+        "es": "Haz una corona con papel doblado y fotografíala.",
+        "tr": "Katlanmış kâğıttan bir taç yap ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "geometric-animal",
+      "category": "creativity",
+      "text": {
+        "en": "Draw an animal using only basic geometric shapes and photograph it.",
+        "es": "Dibuja un animal usando solo figuras geométricas básicas y fotografíalo.",
+        "tr": "Yalnızca temel geometrik şekillerle bir hayvan çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "imaginary-planet",
+      "category": "creativity",
+      "text": {
+        "en": "Draw an imaginary planet with its own unusual features and photograph it.",
+        "es": "Dibuja un planeta imaginario con características curiosas y fotografíalo.",
+        "tr": "Kendine özgü sıra dışı özellikleri olan hayalî bir gezegen çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "paper-mosaic",
+      "category": "creativity",
+      "text": {
+        "en": "Arrange small pieces of spare paper into a mosaic and photograph it.",
+        "es": "Organiza pequeños trozos de papel sobrante para crear un mosaico y fotografíalo.",
+        "tr": "Artık kâğıt parçalarıyla bir mozaik oluştur ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "object-flower",
+      "category": "creativity",
+      "text": {
+        "en": "Create a flower shape using objects you already have and photograph it.",
+        "es": "Crea una flor con objetos que ya tengas y fotografíala.",
+        "tr": "Elindeki nesnelerle bir çiçek şekli oluştur ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "dream-house",
+      "category": "creativity",
+      "text": {
+        "en": "Sketch an imaginary dream house without any addresses and photograph it.",
+        "es": "Esboza una casa ideal imaginaria sin direcciones y fotografía el dibujo.",
+        "tr": "Adres belirtmeden hayalindeki evi çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "paper-accordion",
+      "category": "creativity",
+      "text": {
+        "en": "Fold a piece of paper like an accordion and photograph its folds.",
+        "es": "Dobla una hoja de papel como un acordeón y fotografía sus pliegues.",
+        "tr": "Bir kâğıdı akordeon gibi katla ve kıvrımlarının fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "abstract-doodle",
+      "category": "creativity",
+      "text": {
+        "en": "Draw an abstract doodle without lifting your pen and photograph it.",
+        "es": "Haz un garabato abstracto sin levantar el bolígrafo y fotografíalo.",
+        "tr": "Kalemini kaldırmadan soyut bir çizim yap ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "mini-poster",
+      "category": "creativity",
+      "text": {
+        "en": "Design a miniature poster about friendship and photograph it.",
+        "es": "Diseña un miniafiche sobre la amistad y fotografíalo.",
+        "tr": "Arkadaşlık hakkında küçük bir afiş tasarla ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "invented-creature",
+      "category": "creativity",
+      "text": {
+        "en": "Draw a creature combining two imaginary or real animals and photograph it.",
+        "es": "Dibuja una criatura que combine dos animales reales o imaginarios y fotografíala.",
+        "tr": "Gerçek veya hayalî iki hayvanı birleştiren bir yaratık çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "object-initial",
+      "category": "creativity",
+      "text": {
+        "en": "Use ordinary objects to form a letter of your choice and photograph it.",
+        "es": "Usa objetos comunes para formar una letra a tu elección y fotografíala.",
+        "tr": "Gündelik nesnelerle seçtiğin bir harfi oluştur ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "paper-sun",
+      "category": "creativity",
+      "text": {
+        "en": "Create a sun from paper and photograph it.",
+        "es": "Crea un sol de papel y fotografíalo.",
+        "tr": "Kâğıttan bir güneş yap ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "shadow-art",
+      "category": "creativity",
+      "text": {
+        "en": "Arrange objects to create an unusual shadow and photograph it.",
+        "es": "Organiza objetos para crear una sombra original y fotografíala.",
+        "tr": "Nesneleri sıra dışı bir gölge oluşturacak şekilde düzenle ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "imaginary-map",
+      "category": "creativity",
+      "text": {
+        "en": "Draw a treasure map of an imaginary place and photograph it.",
+        "es": "Dibuja un mapa del tesoro de un lugar imaginario y fotografíalo.",
+        "tr": "Hayalî bir yerin hazine haritasını çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "paper-gift",
+      "category": "creativity",
+      "text": {
+        "en": "Wrap an empty small box with reused paper and photograph it.",
+        "es": "Envuelve una caja pequeña vacía con papel reutilizado y fotografíala.",
+        "tr": "Küçük boş bir kutuyu kullanılmış kâğıtla sar ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "pattern-doodle",
+      "category": "creativity",
+      "text": {
+        "en": "Invent a repeating decorative pattern on paper and photograph it.",
+        "es": "Inventa un patrón decorativo repetido sobre papel y fotografíalo.",
+        "tr": "Kâğıt üzerinde tekrarlanan dekoratif bir desen tasarla ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "favorite-mug",
+      "category": "daily-life",
+      "text": {
+        "en": "Take a photo of your favorite mug.",
+        "es": "Toma una foto de tu taza favorita.",
+        "tr": "En sevdiğin kupanın fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "reading-moment",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph a book you like with a plain bookmark beside it.",
+        "es": "Fotografía un libro que te guste junto a un marcapáginas sencillo.",
+        "tr": "Sevdiğin bir kitabı sade bir kitap ayracıyla birlikte fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "favorite-snack",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph a snack you already have or draw one you enjoy.",
+        "es": "Fotografía un alimento que tengas para picar o dibuja uno que te guste.",
+        "tr": "Elindeki bir atıştırmalığı fotoğrafla veya sevdiğin bir atıştırmalığın resmini çiz."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "tidy-corner",
+      "category": "daily-life",
+      "text": {
+        "en": "Organize a small surface and photograph it without personal information.",
+        "es": "Organiza una superficie pequeña y fotografíala sin mostrar información personal.",
+        "tr": "Küçük bir yüzeyi düzenle ve kişisel bilgileri göstermeden fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "favorite-pen",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph a pen or pencil you like using.",
+        "es": "Fotografía un bolígrafo o lápiz que te guste usar.",
+        "tr": "Kullanmayı sevdiğin bir kalemin fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "cozy-fabric",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph the pattern or texture of a cozy blanket, scarf, or cushion.",
+        "es": "Fotografía el patrón o la textura de una manta, bufanda o cojín acogedor.",
+        "tr": "Rahat bir battaniyenin, atkının veya yastığın desenini ya da dokusunu fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "water-glass",
+      "category": "daily-life",
+      "text": {
+        "en": "Take a creative photo of a glass of water.",
+        "es": "Toma una foto creativa de un vaso de agua.",
+        "tr": "Bir bardak suyun yaratıcı bir fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "favorite-utensil",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph a spoon or another harmless kitchen utensil in an unusual composition.",
+        "es": "Fotografía una cuchara u otro utensilio de cocina inofensivo en una composición original.",
+        "tr": "Bir kaşığı veya başka güvenli bir mutfak gerecini sıra dışı bir düzenlemeyle fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "notebook-cover",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph the cover of a notebook without showing any names or private writing.",
+        "es": "Fotografía la portada de un cuaderno sin mostrar nombres ni textos privados.",
+        "tr": "İsimleri veya özel yazıları göstermeden bir defterin kapağını fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "pair-of-socks",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph a pair of clean socks arranged neatly.",
+        "es": "Fotografía un par de calcetines limpios organizados con cuidado.",
+        "tr": "Bir çift temiz çorabı düzgünce yerleştir ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "desk-companion",
+      "category": "daily-life",
+      "text": {
+        "en": "Choose a harmless object that keeps you company while working or studying and photograph it.",
+        "es": "Elige un objeto inofensivo que te acompañe mientras trabajas o estudias y fotografíalo.",
+        "tr": "Çalışırken veya ders çalışırken sana eşlik eden güvenli bir nesne seç ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "empty-basket",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph an empty basket, tray, or bowl from above.",
+        "es": "Fotografía desde arriba una cesta, bandeja o cuenco vacío.",
+        "tr": "Boş bir sepeti, tepsiyi veya kâseyi yukarıdan fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "daily-pair",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph two small objects you often use together, without personal details.",
+        "es": "Fotografía dos objetos pequeños que uses juntos a menudo, sin detalles personales.",
+        "tr": "Sık sık birlikte kullandığın iki küçük nesneyi özel bilgileri göstermeden fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "favorite-shoes",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph a pair of shoes you like without showing where you live.",
+        "es": "Fotografía un par de zapatos que te gusten sin mostrar dónde vives.",
+        "tr": "Yaşadığın yeri göstermeden sevdiğin bir çift ayakkabıyı fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "clean-kitchen-cloth",
+      "category": "daily-life",
+      "text": {
+        "en": "Fold a clean kitchen cloth neatly and photograph it.",
+        "es": "Dobla con cuidado un paño de cocina limpio y fotografíalo.",
+        "tr": "Temiz bir mutfak bezini düzgünce katla ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "quiet-moment",
+      "category": "daily-life",
+      "text": {
+        "en": "Arrange a few ordinary objects that represent a quiet moment and photograph them.",
+        "es": "Organiza algunos objetos cotidianos que representen un momento tranquilo y fotografíalos.",
+        "tr": "Sakin bir anı temsil eden birkaç gündelik nesneyi düzenle ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "reusable-container",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph a clean reusable container without showing personal labels.",
+        "es": "Fotografía un recipiente reutilizable limpio sin mostrar etiquetas personales.",
+        "tr": "Kişisel etiketleri göstermeden temiz ve yeniden kullanılabilir bir kabı fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "small-collection",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph a small collection of at least three non-personal everyday objects.",
+        "es": "Fotografía una pequeña colección de al menos tres objetos cotidianos sin información personal.",
+        "tr": "Kişisel bilgi içermeyen en az üç gündelik nesneden oluşan küçük bir koleksiyonu fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "folded-shirt",
+      "category": "daily-life",
+      "text": {
+        "en": "Fold a clean shirt into a neat rectangle and photograph it.",
+        "es": "Dobla una camiseta limpia formando un rectángulo y fotografíala.",
+        "tr": "Temiz bir tişörtü düzgün bir dikdörtgen şeklinde katla ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "favorite-fruit",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph a fruit you already have, or draw your favorite fruit.",
+        "es": "Fotografía una fruta que tengas o dibuja tu fruta favorita.",
+        "tr": "Elindeki bir meyveyi fotoğrafla veya en sevdiğin meyveyi çiz."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "simple-clock",
+      "category": "daily-life",
+      "text": {
+        "en": "Draw an analog clock showing an imaginary time and photograph it.",
+        "es": "Dibuja un reloj analógico que marque una hora imaginaria y fotografíalo.",
+        "tr": "Hayalî bir saati gösteren analog saat çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "soap-bubbles-drawing",
+      "category": "daily-life",
+      "text": {
+        "en": "Draw soap bubbles or photograph bubbles in water without making a mess.",
+        "es": "Dibuja burbujas de jabón o fotografía burbujas en agua sin ensuciar.",
+        "tr": "Sabun köpükleri çiz veya etrafı kirletmeden sudaki kabarcıkları fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "favorite-color-outfit",
+      "category": "daily-life",
+      "text": {
+        "en": "Arrange a piece of clothing or fabric in a color you like and photograph it.",
+        "es": "Coloca una prenda o tela de un color que te guste y fotografíala.",
+        "tr": "Sevdiğin renkte bir giysiyi veya kumaşı düzenle ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "calm-workspace",
+      "category": "daily-life",
+      "text": {
+        "en": "Photograph a small, tidy part of a workspace without showing screens or documents.",
+        "es": "Fotografía una parte pequeña y ordenada de un espacio de trabajo sin mostrar pantallas ni documentos.",
+        "tr": "Ekranları veya belgeleri göstermeden düzenli bir çalışma alanının küçük bir bölümünü fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "smile-drawing",
+      "category": "humor",
+      "text": {
+        "en": "Draw a funny smiling face and photograph it.",
+        "es": "Dibuja una cara sonriente divertida y fotografíala.",
+        "tr": "Komik bir gülen yüz çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "object-face",
+      "category": "humor",
+      "text": {
+        "en": "Arrange safe everyday objects to make a silly face and photograph it.",
+        "es": "Organiza objetos cotidianos seguros para formar una cara graciosa y fotografíala.",
+        "tr": "Güvenli gündelik nesnelerle komik bir yüz oluştur ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "sock-character",
+      "category": "humor",
+      "text": {
+        "en": "Give a clean sock a funny personality using a paper face and photograph it.",
+        "es": "Dale una personalidad divertida a un calcetín limpio con una cara de papel y fotografíalo.",
+        "tr": "Temiz bir çoraba kâğıttan bir yüzle komik bir kişilik kazandır ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "tiny-hat",
+      "category": "humor",
+      "text": {
+        "en": "Make a tiny paper hat for an ordinary object and photograph it.",
+        "es": "Haz un sombrero diminuto de papel para un objeto cotidiano y fotografíalo.",
+        "tr": "Gündelik bir nesne için küçücük bir kâğıt şapka yap ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "banana-superhero",
+      "category": "humor",
+      "text": {
+        "en": "Draw a banana wearing a superhero cape and photograph the drawing.",
+        "es": "Dibuja un banano con una capa de superhéroe y fotografía el dibujo.",
+        "tr": "Süper kahraman pelerini takmış bir muz çiz ve çizimin fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "surprised-spoon",
+      "category": "humor",
+      "text": {
+        "en": "Place a paper speech bubble with a surprised expression beside a spoon and photograph it.",
+        "es": "Coloca un globo de diálogo de papel con una expresión de sorpresa junto a una cuchara y fotografíalo.",
+        "tr": "Bir kaşığın yanına şaşkınlık ifadesi olan kâğıttan bir konuşma balonu koy ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "silly-invention",
+      "category": "humor",
+      "text": {
+        "en": "Draw a silly invention that solves a very small problem and photograph it.",
+        "es": "Dibuja un invento gracioso que resuelva un problema muy pequeño y fotografíalo.",
+        "tr": "Çok küçük bir sorunu çözen komik bir icat çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "animal-business-card",
+      "category": "humor",
+      "text": {
+        "en": "Create a pretend business card for an animal with a funny job and no contact details, then photograph it.",
+        "es": "Crea una tarjeta de presentación ficticia para un animal con un trabajo gracioso y sin datos de contacto, y fotografíala.",
+        "tr": "Komik bir mesleği olan bir hayvan için iletişim bilgisi içermeyen hayalî bir kartvizit hazırla ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "tiny-chair",
+      "category": "humor",
+      "text": {
+        "en": "Draw a tiny chair for an imaginary giant and photograph it.",
+        "es": "Dibuja una silla diminuta para un gigante imaginario y fotografíala.",
+        "tr": "Hayalî bir dev için küçücük bir sandalye çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "funny-weather",
+      "category": "humor",
+      "text": {
+        "en": "Draw a cloud with an exaggerated expression and photograph it.",
+        "es": "Dibuja una nube con una expresión exagerada y fotografíala.",
+        "tr": "Abartılı bir yüz ifadesi olan bulut çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "paper-moustache",
+      "category": "humor",
+      "text": {
+        "en": "Make a paper moustache and place it on a harmless object for a photo.",
+        "es": "Haz un bigote de papel y colócalo sobre un objeto inofensivo para fotografiarlo.",
+        "tr": "Kâğıttan bir bıyık yap, güvenli bir nesnenin üzerine yerleştir ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "upside-down-drawing",
+      "category": "humor",
+      "text": {
+        "en": "Draw a simple character upside down and photograph the result.",
+        "es": "Dibuja un personaje sencillo cabeza abajo y fotografía el resultado.",
+        "tr": "Basit bir karakteri baş aşağı çiz ve sonucu fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "object-holiday",
+      "category": "humor",
+      "text": {
+        "en": "Set up a pretend vacation scene for a small everyday object and photograph it.",
+        "es": "Prepara una escena de vacaciones ficticias para un objeto cotidiano pequeño y fotografíala.",
+        "tr": "Küçük bir gündelik nesne için hayalî bir tatil sahnesi hazırla ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "silly-award",
+      "category": "humor",
+      "text": {
+        "en": "Draw a pretend award for something ordinary, such as the best spoon, and photograph it.",
+        "es": "Dibuja un premio ficticio para algo cotidiano, como la mejor cuchara, y fotografíalo.",
+        "tr": "En iyi kaşık gibi sıradan bir şey için hayalî bir ödül çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "funny-riddle",
+      "category": "humor",
+      "text": {
+        "en": "Write a short, friendly riddle on paper and photograph it without personal names.",
+        "es": "Escribe una adivinanza breve y amable en papel y fotografíala sin nombres personales.",
+        "tr": "Kâğıda kısa ve neşeli bir bilmece yaz ve kişi isimleri kullanmadan fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "unexpected-pair",
+      "category": "humor",
+      "text": {
+        "en": "Arrange two unrelated objects as if they were best friends and photograph them.",
+        "es": "Organiza dos objetos sin relación como si fueran mejores amigos y fotografíalos.",
+        "tr": "Birbiriyle ilgisiz iki nesneyi en iyi arkadaşlarmış gibi düzenle ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "monster-bookmark",
+      "category": "humor",
+      "text": {
+        "en": "Draw a goofy monster bookmark and photograph it.",
+        "es": "Dibuja un marcapáginas con forma de monstruo gracioso y fotografíalo.",
+        "tr": "Komik bir canavar şeklinde kitap ayracı çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "cartoon-emoji",
+      "category": "humor",
+      "text": {
+        "en": "Invent a funny emoji for a harmless everyday situation and photograph the drawing.",
+        "es": "Inventa un emoji gracioso para una situación cotidiana inofensiva y fotografía el dibujo.",
+        "tr": "Zararsız bir gündelik durum için komik bir emoji tasarla ve çizimini fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "odd-menu",
+      "category": "humor",
+      "text": {
+        "en": "Write a pretend restaurant menu for an imaginary animal and photograph it.",
+        "es": "Escribe un menú de restaurante ficticio para un animal imaginario y fotografíalo.",
+        "tr": "Hayalî bir hayvan için kurgusal bir restoran menüsü yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "mini-interview",
+      "category": "humor",
+      "text": {
+        "en": "Write one funny interview question and answer for an ordinary object and photograph the paper.",
+        "es": "Escribe una pregunta de entrevista graciosa y su respuesta para un objeto cotidiano, y fotografía el papel.",
+        "tr": "Gündelik bir nesne için komik bir röportaj sorusu ve cevabı yaz, sonra kâğıdı fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "silly-shoes-drawing",
+      "category": "humor",
+      "text": {
+        "en": "Draw a pair of shoes designed for a fictional creature and photograph it.",
+        "es": "Dibuja unos zapatos diseñados para una criatura ficticia y fotografíalos.",
+        "tr": "Hayalî bir yaratık için tasarlanmış bir çift ayakkabı çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "dramatic-object",
+      "category": "humor",
+      "text": {
+        "en": "Arrange a harmless object in a funny dramatic pose and photograph it.",
+        "es": "Coloca un objeto inofensivo en una pose dramática y graciosa y fotografíalo.",
+        "tr": "Güvenli bir nesneyi komik ve dramatik bir pozda yerleştir ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "kind-note",
+      "category": "kindness",
+      "text": {
+        "en": "Write a kind wish on paper and photograph it without names.",
+        "es": "Escribe un buen deseo en papel y fotografíalo sin nombres.",
+        "tr": "Kâğıda güzel bir dilek yaz ve isim kullanmadan fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "encouraging-word",
+      "category": "kindness",
+      "text": {
+        "en": "Write an encouraging word in large letters and photograph it.",
+        "es": "Escribe una palabra de ánimo en letras grandes y fotografíala.",
+        "tr": "Cesaret veren bir kelimeyi büyük harflerle yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "gratitude-symbol",
+      "category": "kindness",
+      "text": {
+        "en": "Draw a symbol of gratitude and photograph it.",
+        "es": "Dibuja un símbolo de gratitud y fotografíalo.",
+        "tr": "Minnettarlığı simgeleyen bir şekil çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "thank-you-card",
+      "category": "kindness",
+      "text": {
+        "en": "Make a simple thank-you card without names and photograph it.",
+        "es": "Haz una tarjeta sencilla de agradecimiento sin nombres y fotografíala.",
+        "tr": "İsim kullanmadan basit bir teşekkür kartı hazırla ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "friendship-qualities",
+      "category": "kindness",
+      "text": {
+        "en": "Write three positive qualities of a good friend without identifying anyone and photograph the list.",
+        "es": "Escribe tres cualidades positivas de una buena amistad sin identificar a nadie y fotografía la lista.",
+        "tr": "Kimseyi tanımlamadan iyi bir arkadaşın üç olumlu özelliğini yaz ve listeyi fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "helpful-idea",
+      "category": "kindness",
+      "text": {
+        "en": "Write one small, free way to help someone and photograph it.",
+        "es": "Escribe una pequeña forma de ayudar a alguien sin gastar dinero y fotografíala.",
+        "tr": "Birine para harcamadan yardım etmenin küçük bir yolunu yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "cheerful-sun-message",
+      "category": "kindness",
+      "text": {
+        "en": "Draw a sun with a cheerful message for anyone having a difficult day and photograph it.",
+        "es": "Dibuja un sol con un mensaje alegre para quien tenga un día difícil y fotografíalo.",
+        "tr": "Zor bir gün geçiren herkes için neşeli bir mesaj taşıyan bir güneş çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "welcome-sign",
+      "category": "kindness",
+      "text": {
+        "en": "Make a small paper welcome sign and photograph it.",
+        "es": "Haz un pequeño letrero de bienvenida de papel y fotografíalo.",
+        "tr": "Kâğıttan küçük bir hoş geldin tabelası yap ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "compliment-jar",
+      "category": "kindness",
+      "text": {
+        "en": "Write three general compliments on separate scraps of paper, arrange them together, and photograph them.",
+        "es": "Escribe tres cumplidos generales en trozos de papel separados, júntalos y fotografíalos.",
+        "tr": "Üç genel iltifatı ayrı kâğıt parçalarına yaz, bir araya getir ve fotoğraflarını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "peace-symbol",
+      "category": "kindness",
+      "text": {
+        "en": "Draw an original symbol that represents peace and photograph it.",
+        "es": "Dibuja un símbolo original que represente la paz y fotografíalo.",
+        "tr": "Barışı temsil eden özgün bir sembol çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "listening-reminder",
+      "category": "kindness",
+      "text": {
+        "en": "Write a short reminder about listening to others and photograph it.",
+        "es": "Escribe un recordatorio breve sobre escuchar a los demás y fotografíalo.",
+        "tr": "Başkalarını dinlemekle ilgili kısa bir hatırlatma yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "kindness-flower",
+      "category": "kindness",
+      "text": {
+        "en": "Draw a flower and write a different kind action on each petal, then photograph it.",
+        "es": "Dibuja una flor y escribe una acción amable diferente en cada pétalo; luego fotografíala.",
+        "tr": "Bir çiçek çiz, her yaprağına farklı bir iyilik yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "share-a-smile",
+      "category": "kindness",
+      "text": {
+        "en": "Draw two characters exchanging smiles and photograph the drawing.",
+        "es": "Dibuja dos personajes que se sonríen y fotografía el dibujo.",
+        "tr": "Birbirine gülümseyen iki karakter çiz ve çizimini fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "patience-note",
+      "category": "kindness",
+      "text": {
+        "en": "Write a friendly sentence about being patient and photograph it.",
+        "es": "Escribe una frase amable sobre la paciencia y fotografíala.",
+        "tr": "Sabırlı olmak hakkında içten bir cümle yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "welcome-many-languages",
+      "category": "kindness",
+      "text": {
+        "en": "Write a welcoming greeting in two languages of your choice and photograph it.",
+        "es": "Escribe un saludo de bienvenida en dos idiomas de tu elección y fotografíalo.",
+        "tr": "Seçtiğin iki dilde bir hoş geldin mesajı yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "inclusive-circle",
+      "category": "kindness",
+      "text": {
+        "en": "Draw a circle of different fictional characters together and photograph it.",
+        "es": "Dibuja un círculo de personajes ficticios diferentes reunidos y fotografíalo.",
+        "tr": "Bir araya gelmiş farklı hayalî karakterleri çember şeklinde çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "small-act-checklist",
+      "category": "kindness",
+      "text": {
+        "en": "Write a checklist of three small acts of kindness that require no money and photograph it.",
+        "es": "Escribe una lista de tres pequeños actos de bondad que no requieran dinero y fotografíala.",
+        "tr": "Para gerektirmeyen üç küçük iyilikten oluşan bir liste yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "reassuring-message",
+      "category": "kindness",
+      "text": {
+        "en": "Write a gentle reminder that everyone can learn at their own pace and photograph it.",
+        "es": "Escribe un recordatorio amable de que cada persona puede aprender a su ritmo y fotografíalo.",
+        "tr": "Herkesin kendi hızında öğrenebileceğini hatırlatan nazik bir mesaj yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "friendship-bridge",
+      "category": "kindness",
+      "text": {
+        "en": "Draw a bridge as a symbol of connection between people and photograph it.",
+        "es": "Dibuja un puente como símbolo de conexión entre las personas y fotografíalo.",
+        "tr": "İnsanlar arasındaki bağın simgesi olarak bir köprü çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "care-for-shared-space",
+      "category": "kindness",
+      "text": {
+        "en": "Write one idea for caring for a shared space and photograph the note.",
+        "es": "Escribe una idea para cuidar un espacio compartido y fotografía la nota.",
+        "tr": "Ortak bir alanı korumaya yönelik bir fikir yaz ve notu fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "paper-medal",
+      "category": "kindness",
+      "text": {
+        "en": "Draw a medal celebrating kindness rather than competition and photograph it.",
+        "es": "Dibuja una medalla que celebre la bondad en lugar de la competencia y fotografíala.",
+        "tr": "Rekabet yerine iyiliği kutlayan bir madalya çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "good-day-message",
+      "category": "kindness",
+      "text": {
+        "en": "Make a small card wishing an anonymous recipient a good day and photograph it.",
+        "es": "Haz una tarjeta pequeña deseándole un buen día a un destinatario anónimo y fotografíala.",
+        "tr": "İsimsiz bir alıcıya iyi günler dileyen küçük bir kart hazırla ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "leaf",
+      "category": "nature",
+      "text": {
+        "en": "Photograph a leaf or a plant you can safely access.",
+        "es": "Fotografía una hoja o una planta a la que puedas acceder de forma segura.",
+        "tr": "Güvenli bir şekilde ulaşabileceğin bir yaprağın veya bitkinin fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "cloud-shape",
+      "category": "nature",
+      "text": {
+        "en": "Photograph an interesting cloud from a safe place, or draw one if the sky is not visible.",
+        "es": "Fotografía una nube interesante desde un lugar seguro o dibuja una si no se ve el cielo.",
+        "tr": "Güvenli bir yerden ilginç bir bulutu fotoğrafla veya gökyüzü görünmüyorsa bir bulut çiz."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "tree-silhouette",
+      "category": "nature",
+      "text": {
+        "en": "Photograph a tree silhouette from a safe place, or draw one.",
+        "es": "Fotografía la silueta de un árbol desde un lugar seguro o dibuja una.",
+        "tr": "Güvenli bir yerden bir ağaç siluetinin fotoğrafını çek veya bir tane çiz."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "plant-veins",
+      "category": "nature",
+      "text": {
+        "en": "Photograph the veins of a leaf without removing it from the plant, or draw them.",
+        "es": "Fotografía las nervaduras de una hoja sin arrancarla de la planta o dibújalas.",
+        "tr": "Bir yaprağın damarlarını bitkiden koparmadan fotoğrafla veya çiz."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "small-stone",
+      "category": "nature",
+      "text": {
+        "en": "Photograph an interesting stone without moving it from its surroundings, or draw one.",
+        "es": "Fotografía una piedra interesante sin moverla de su entorno o dibuja una.",
+        "tr": "İlginç bir taşı bulunduğu yerden oynatmadan fotoğrafla veya bir tane çiz."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "raindrop-detail",
+      "category": "nature",
+      "text": {
+        "en": "Photograph raindrops or condensation from a safe, dry place, or draw droplets.",
+        "es": "Fotografía gotas de lluvia o condensación desde un lugar seguro y seco, o dibuja gotas.",
+        "tr": "Güvenli ve kuru bir yerden yağmur damlalarını veya yoğuşmayı fotoğrafla ya da damlalar çiz."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "natural-green",
+      "category": "nature",
+      "text": {
+        "en": "Photograph something naturally green, such as a plant or a vegetable you already have.",
+        "es": "Fotografía algo naturalmente verde, como una planta o una verdura que ya tengas.",
+        "tr": "Bir bitki veya elindeki bir sebze gibi doğal olarak yeşil olan bir şeyi fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "wood-grain",
+      "category": "nature",
+      "text": {
+        "en": "Photograph the grain of wood on a safe, accessible surface.",
+        "es": "Fotografía las vetas de la madera en una superficie segura y accesible.",
+        "tr": "Güvenli ve ulaşılabilir bir yüzeyde ahşabın damarlarını fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "sky-colors",
+      "category": "nature",
+      "text": {
+        "en": "Photograph the colors of the sky from a safe place without revealing your address, or draw them.",
+        "es": "Fotografía los colores del cielo desde un lugar seguro sin revelar tu dirección, o dibújalos.",
+        "tr": "Adresini belli etmeden güvenli bir yerden gökyüzünün renklerini fotoğrafla veya çiz."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "imaginary-garden",
+      "category": "nature",
+      "text": {
+        "en": "Draw a small garden with three different plants and photograph it.",
+        "es": "Dibuja un jardín pequeño con tres plantas diferentes y fotografíalo.",
+        "tr": "Üç farklı bitkinin bulunduğu küçük bir bahçe çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "leaf-shapes-drawing",
+      "category": "nature",
+      "text": {
+        "en": "Draw three different leaf shapes and photograph them.",
+        "es": "Dibuja tres formas de hojas diferentes y fotografíalas.",
+        "tr": "Üç farklı yaprak şekli çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "season-symbol",
+      "category": "nature",
+      "text": {
+        "en": "Photograph or draw an object that represents your current season.",
+        "es": "Fotografía o dibuja un objeto que represente tu estación del año actual.",
+        "tr": "İçinde bulunduğun mevsimi temsil eden bir nesneyi fotoğrafla veya çiz."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "animal-footprints",
+      "category": "nature",
+      "text": {
+        "en": "Draw the imaginary footprints of two different animals and photograph them.",
+        "es": "Dibuja las huellas imaginarias de dos animales diferentes y fotografíalas.",
+        "tr": "İki farklı hayvanın hayalî ayak izlerini çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "plant-care-note",
+      "category": "nature",
+      "text": {
+        "en": "Write a reminder about caring for plants and photograph it next to a drawing of a leaf.",
+        "es": "Escribe un recordatorio sobre el cuidado de las plantas y fotografíalo junto al dibujo de una hoja.",
+        "tr": "Bitkilerin bakımıyla ilgili bir hatırlatma yaz ve bir yaprak çiziminin yanında fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "night-sky-drawing",
+      "category": "nature",
+      "text": {
+        "en": "Draw a night sky with stars or constellations of your own invention and photograph it.",
+        "es": "Dibuja un cielo nocturno con estrellas o constelaciones inventadas y fotografíalo.",
+        "tr": "Kendi uydurduğun yıldızlar veya takımyıldızlarla bir gece gökyüzü çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "fruit-seeds-drawing",
+      "category": "nature",
+      "text": {
+        "en": "Draw the seeds inside a fruit and photograph the drawing.",
+        "es": "Dibuja las semillas del interior de una fruta y fotografía el dibujo.",
+        "tr": "Bir meyvenin içindeki çekirdekleri çiz ve çizimini fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "wave-pattern",
+      "category": "nature",
+      "text": {
+        "en": "Draw a pattern inspired by ocean waves and photograph it.",
+        "es": "Dibuja un patrón inspirado en las olas del mar y fotografíalo.",
+        "tr": "Deniz dalgalarından esinlenen bir desen çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "butterfly-wings",
+      "category": "nature",
+      "text": {
+        "en": "Draw a butterfly with matching patterns on both wings and photograph it.",
+        "es": "Dibuja una mariposa con patrones iguales en ambas alas y fotografíala.",
+        "tr": "İki kanadında aynı desenler olan bir kelebek çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "mountain-shapes",
+      "category": "nature",
+      "text": {
+        "en": "Draw a mountain range using simple shapes and photograph it.",
+        "es": "Dibuja una cordillera usando formas sencillas y fotografíala.",
+        "tr": "Basit şekillerle bir sıradağ çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "bird-drawing",
+      "category": "nature",
+      "text": {
+        "en": "Draw a bird resting on a branch and photograph it.",
+        "es": "Dibuja un pájaro descansando en una rama y fotografíalo.",
+        "tr": "Bir dalda dinlenen kuş çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "natural-spiral",
+      "category": "nature",
+      "text": {
+        "en": "Draw a spiral inspired by a shell or a plant and photograph it.",
+        "es": "Dibuja una espiral inspirada en una concha o una planta y fotografíala.",
+        "tr": "Bir deniz kabuğundan veya bitkiden esinlenen bir spiral çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "water-cycle",
+      "category": "nature",
+      "text": {
+        "en": "Draw a simple water cycle with clouds, rain, and water and photograph it.",
+        "es": "Dibuja un ciclo del agua sencillo con nubes, lluvia y agua, y fotografíalo.",
+        "tr": "Bulut, yağmur ve su içeren basit bir su döngüsü çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "word",
+      "category": "culture",
+      "text": {
+        "en": "Write a word you like in another language on paper and photograph it.",
+        "es": "Escribe en papel una palabra que te guste en otro idioma y fotografíala.",
+        "tr": "Başka bir dilde sevdiğin bir kelimeyi kâğıda yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "hello-three-languages",
+      "category": "culture",
+      "text": {
+        "en": "Write the word hello in three languages and photograph it.",
+        "es": "Escribe la palabra hola en tres idiomas y fotografíala.",
+        "tr": "Merhaba kelimesini üç dilde yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "cultural-food-drawing",
+      "category": "culture",
+      "text": {
+        "en": "Draw a traditional dish from a culture you admire and photograph it.",
+        "es": "Dibuja un plato tradicional de una cultura que admires y fotografíalo.",
+        "tr": "Hayran olduğun bir kültüre ait geleneksel bir yemeği çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "musical-instrument",
+      "category": "culture",
+      "text": {
+        "en": "Photograph a musical instrument you can safely access, or draw one you would like to learn.",
+        "es": "Fotografía un instrumento musical al que tengas acceso seguro o dibuja uno que te gustaría aprender a tocar.",
+        "tr": "Güvenle erişebildiğin bir müzik aletini fotoğrafla veya çalmayı öğrenmek istediğin bir aleti çiz."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "traditional-pattern",
+      "category": "culture",
+      "text": {
+        "en": "Draw a decorative pattern inspired by a textile tradition you find interesting and photograph it.",
+        "es": "Dibuja un patrón decorativo inspirado en una tradición textil que te guste y fotografíalo.",
+        "tr": "İlgini çeken bir dokuma geleneğinden esinlenen dekoratif bir desen çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "imaginary-postcard",
+      "category": "culture",
+      "text": {
+        "en": "Draw a postcard of a place you would like to visit without including an address and photograph it.",
+        "es": "Dibuja una postal de un lugar que te gustaría visitar sin incluir una dirección y fotografíala.",
+        "tr": "Ziyaret etmek istediğin bir yerin kartpostalını adres eklemeden çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "festival-lantern",
+      "category": "culture",
+      "text": {
+        "en": "Draw a decorative lantern inspired by a cultural celebration and photograph it.",
+        "es": "Dibuja un farol decorativo inspirado en una celebración cultural y fotografíalo.",
+        "tr": "Kültürel bir kutlamadan esinlenen süslü bir fener çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "dance-steps",
+      "category": "culture",
+      "text": {
+        "en": "Draw a few simple dance-step symbols on paper and photograph them.",
+        "es": "Dibuja algunos símbolos sencillos de pasos de baile en papel y fotografíalos.",
+        "tr": "Kâğıda birkaç basit dans adımı sembolü çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "tea-tradition",
+      "category": "culture",
+      "text": {
+        "en": "Arrange a cup or draw a tea-serving scene from a tradition you find interesting, then photograph it.",
+        "es": "Organiza una taza o dibuja una escena de servir té de una tradición que te interese y fotografíala.",
+        "tr": "Bir fincanı düzenle veya ilgini çeken bir geleneğe ait çay sunma sahnesi çiz, ardından fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "number-in-languages",
+      "category": "culture",
+      "text": {
+        "en": "Write the number five in words in three languages and photograph it.",
+        "es": "Escribe el número cinco con palabras en tres idiomas y fotografíalo.",
+        "tr": "Beş sayısını üç dilde yazıyla yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "favorite-architecture",
+      "category": "culture",
+      "text": {
+        "en": "Sketch a style of architecture you like, using no real addresses, and photograph it.",
+        "es": "Esboza un estilo arquitectónico que te guste sin usar direcciones reales y fotografíalo.",
+        "tr": "Gerçek adresler kullanmadan sevdiğin bir mimari tarzı çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "folk-story-character",
+      "category": "culture",
+      "text": {
+        "en": "Draw a fictional character inspired by a folk-story tradition and photograph it.",
+        "es": "Dibuja un personaje ficticio inspirado en una tradición de cuentos populares y fotografíalo.",
+        "tr": "Bir halk masalı geleneğinden esinlenen hayalî bir karakter çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "kind-phrase-translation",
+      "category": "culture",
+      "text": {
+        "en": "Write a simple kind phrase in two languages and photograph it.",
+        "es": "Escribe una frase amable y sencilla en dos idiomas y fotografíala.",
+        "tr": "Basit ve nazik bir ifadeyi iki dilde yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "traditional-game-drawing",
+      "category": "culture",
+      "text": {
+        "en": "Draw an object used in a traditional game you know and photograph it.",
+        "es": "Dibuja un objeto utilizado en un juego tradicional que conozcas y fotografíalo.",
+        "tr": "Bildiğin geleneksel bir oyunda kullanılan bir nesneyi çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "imaginary-ticket",
+      "category": "culture",
+      "text": {
+        "en": "Design a pretend ticket to a fictional cultural event without personal details and photograph it.",
+        "es": "Diseña una entrada ficticia para un evento cultural imaginario sin datos personales y fotografíala.",
+        "tr": "Hayalî bir kültürel etkinlik için kişisel bilgi içermeyen kurgusal bir bilet tasarla ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "celebration-decoration",
+      "category": "culture",
+      "text": {
+        "en": "Draw a decoration inspired by a celebration you appreciate and photograph it.",
+        "es": "Dibuja una decoración inspirada en una celebración que te guste y fotografíala.",
+        "tr": "Sevdiğin bir kutlamadan esinlenen bir süs çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "three-music-notes",
+      "category": "culture",
+      "text": {
+        "en": "Draw three music notes and invent a decorative frame around them, then photograph it.",
+        "es": "Dibuja tres notas musicales e inventa un marco decorativo alrededor; luego fotografíalo.",
+        "tr": "Üç müzik notası çiz, etraflarına dekoratif bir çerçeve tasarla ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "handwritten-alphabet",
+      "category": "culture",
+      "text": {
+        "en": "Write three letters from a different writing system you are curious about and photograph them.",
+        "es": "Escribe tres letras o caracteres de un sistema de escritura que te cause curiosidad y fotografíalos.",
+        "tr": "Merak ettiğin farklı bir yazı sisteminden üç harf veya karakter yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "imaginary-museum",
+      "category": "culture",
+      "text": {
+        "en": "Draw an object you would display in an imaginary museum and photograph it.",
+        "es": "Dibuja un objeto que exhibirías en un museo imaginario y fotografíalo.",
+        "tr": "Hayalî bir müzede sergilemek isteyeceğin bir nesneyi çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "traditional-craft",
+      "category": "culture",
+      "text": {
+        "en": "Draw an object inspired by a traditional craft, such as pottery or weaving, and photograph it.",
+        "es": "Dibuja un objeto inspirado en una artesanía tradicional, como la alfarería o el tejido, y fotografíalo.",
+        "tr": "Çömlekçilik veya dokumacılık gibi geleneksel bir el sanatından esinlenen bir nesne çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "world-meal-words",
+      "category": "culture",
+      "text": {
+        "en": "Write the names of three dishes from different countries and photograph the list.",
+        "es": "Escribe los nombres de tres platos de distintos países y fotografía la lista.",
+        "tr": "Farklı ülkelerden üç yemeğin adını yaz ve listeyi fotoğrafla."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "invented-proverb",
+      "category": "culture",
+      "text": {
+        "en": "Invent a short positive proverb and photograph it written on paper.",
+        "es": "Inventa un refrán breve y positivo y fotografíalo escrito en papel.",
+        "tr": "Kısa ve olumlu bir özdeyiş uydur, kâğıda yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    }
+  ]
+}

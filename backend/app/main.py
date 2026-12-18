@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
+import logging
 from collections import Counter
 from datetime import datetime
 from time import monotonic
@@ -10,13 +13,38 @@ from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
 from .clock import utc_now
-from .auth import router as auth_router
+from .auth import engine, router as auth_router
+from .settle import run as settle_rooms
 from .rooms import router
+from .game import router as game_router
 
 WRITE_LIMIT = 60
-app = FastAPI()
+
+
+async def settlement_loop():
+    while True:
+        await asyncio.sleep(60)
+        try:
+            await asyncio.to_thread(settle_rooms, engine(), utc_now())
+        except SQLAlchemyError:
+            logging.getLogger(__name__).warning("Settlement failed. Retrying next minute.")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    task = asyncio.create_task(settlement_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
+app = FastAPI(lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(router)
+app.include_router(game_router)
 attempts = Counter()
 window = 0
 
@@ -31,9 +59,9 @@ async def protect_api(request: Request, call_next):
         if window != minute:
             attempts.clear()
             window = minute
-        key = (request.client.host if request.client else "", request.url.path.rstrip("/"))
+        key = (request.client.host if request.client else "", request.url.path.split("/", 3)[2])
         attempts[key] += 1
-        limit = 10 if key[1] in {"/api/login", "/api/recover", "/api/recovery-code", "/api/register"} else WRITE_LIMIT
+        limit = 10 if key[1] in {"login", "recover", "recovery-code", "register"} else WRITE_LIMIT
         if attempts[key] > limit:
             return JSONResponse({"detail": "limited"}, 429, headers={"Cache-Control": "no-store"})
     response = await call_next(request)

@@ -74,3 +74,65 @@ assignments = sa.Table(
     sa.ForeignKeyConstraint(["room_id", "giver"], ["players.room_id", "players.id"]),
     sa.ForeignKeyConstraint(["room_id", "recipient"], ["players.room_id", "players.id"]),
 )
+
+notes = sa.Table(
+    "notes", metadata,
+    sa.Column("room_id", sa.String(32), primary_key=True),
+    sa.Column("giver", sa.String(32), primary_key=True),
+    sa.Column("day", sa.Integer, primary_key=True),
+    sa.Column("body", sa.String(500), nullable=False),
+    sa.Column("sweet", sa.String(16)),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.ForeignKeyConstraint(["room_id", "giver"], ["assignments.room_id", "assignments.giver"]),
+    sa.CheckConstraint("day BETWEEN 1 AND 14"),
+)
+
+missions = sa.Table(
+    "missions", metadata,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("room_id", sa.String(32), nullable=False),
+    sa.Column("giver", sa.String(32), nullable=False),
+    sa.Column("day", sa.Integer, nullable=False),
+    sa.Column("attempt", sa.Integer, nullable=False),
+    sa.Column("catalog_id", sa.String(64)),
+    sa.Column("prompt", sa.JSON, nullable=False),
+    sa.Column("status", sa.String(16), nullable=False),
+    sa.Column("rating", sa.Integer),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("submitted_at", sa.DateTime(timezone=True)),
+    sa.Column("rated_at", sa.DateTime(timezone=True)),
+    sa.ForeignKeyConstraint(["room_id", "giver"], ["assignments.room_id", "assignments.giver"]),
+    sa.UniqueConstraint("room_id", "giver", "day", "attempt"),
+    sa.CheckConstraint("day BETWEEN 1 AND 14 AND attempt BETWEEN 1 AND 8"),
+    sa.CheckConstraint("status IN ('offered','accepted','submitted','rated','auto_rated',"
+                       "'rejected','protected','expired')"),
+    sa.CheckConstraint("rating BETWEEN 1 AND 5"),
+    sa.CheckConstraint("(rating IS NOT NULL) = (status IN ('rated','auto_rated'))"),
+)
+pending = sa.text("status IN ('offered','accepted','submitted')")
+sa.Index("one_pending_mission", missions.c.room_id, missions.c.giver, unique=True,
+         postgresql_where=pending, sqlite_where=pending)
+
+evidence = sa.Table(
+    "evidence", metadata,
+    sa.Column("mission_id", sa.String(32), sa.ForeignKey("missions.id"), primary_key=True),
+    sa.Column("jpeg", sa.LargeBinary, nullable=False),
+)
+
+score_events = sa.Table(
+    "score_events", metadata,
+    sa.Column("room_id", sa.String(32), primary_key=True),
+    sa.Column("player_id", sa.String(32), primary_key=True),
+    sa.Column("day", sa.Integer, primary_key=True),
+    sa.Column("event", sa.String(64), primary_key=True),
+    sa.Column("amount", sa.Integer, nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.ForeignKeyConstraint(["room_id", "player_id"], ["players.room_id", "players.id"]),
+)
+
+settlements = sa.Table(
+    "settlements", metadata,
+    sa.Column("room_id", sa.String(32), sa.ForeignKey("rooms.id"), primary_key=True),
+    sa.Column("day", sa.Integer, primary_key=True),
+    sa.Column("settled_at", sa.DateTime(timezone=True), nullable=False),
+)

@@ -1,0 +1,26 @@
+from io import BytesIO
+from threading import BoundedSemaphore
+
+from fastapi import HTTPException
+from PIL import Image, ImageOps
+
+MAX_UPLOAD = 5_000_000
+MAX_PIXELS = 24_000_000
+MAX_EDGE = 1600
+_slots = BoundedSemaphore(2)
+
+
+def sanitize(raw: bytes) -> bytes:
+    try:
+        with _slots, Image.open(BytesIO(raw), formats=("JPEG", "PNG", "WEBP")) as image:
+            if image.width * image.height > MAX_PIXELS or getattr(image, "is_animated", False):
+                raise ValueError()
+            image.load()
+            image.thumbnail((MAX_EDGE, MAX_EDGE))
+            pixels = ImageOps.exif_transpose(image).convert("RGB")
+            pixels.info.clear()
+            output = BytesIO()
+            pixels.save(output, format="JPEG", quality=85)
+            return output.getvalue()
+    except (ValueError, OSError, SyntaxError, Image.DecompressionBombError, OverflowError):
+        raise HTTPException(422, "invalid_photo") from None

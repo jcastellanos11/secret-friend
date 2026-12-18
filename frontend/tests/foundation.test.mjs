@@ -122,3 +122,16 @@ test("the bearer survives a fresh tab and logout removes it", t => {
   storeSession();
   assert.equal(restoreSession(), undefined);
 });
+
+test("evidence sends only binary content with the session and room headers", async t => {
+  const photo = new Blob(["image bytes"], {type: "image/jpeg"});
+  t.mock.method(globalThis, "fetch", (url, init) => {
+    assert.equal(url, "/api/evidence/opaque");
+    assert.equal(init.body, photo);
+    assert.equal(init.headers.Authorization, "Bearer secret");
+    assert.equal(init.headers["X-Room-Id"], "current");
+    assert.equal(init.headers["Content-Type"], "application/octet-stream");
+    return new Response(null, {status: 204});
+  });
+  await request("evidence/opaque", photo, "secret", "current");
+});

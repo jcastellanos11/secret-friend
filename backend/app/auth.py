@@ -4,7 +4,7 @@ import secrets
 import unicodedata
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import Engine, select
 from sqlalchemy.exc import IntegrityError
@@ -133,3 +133,18 @@ def setup_password(body: s.NewPassword, identity=Depends(session),
         if user.password_hash is not None:
             raise HTTPException(403, "forbidden")
         return change_password(db, user, body.password)
+
+
+def room_session(identity=Depends(session), x_room_id: str = Header(pattern="^[a-f0-9]{32}$")):
+    return identity, x_room_id
+
+
+def authenticate(db, identity):
+    token, room_id = identity
+    user = owner(db, token)
+    room = db.execute(select(rooms).where(rooms.c.id == room_id).with_for_update()).first()
+    player = room and db.execute(select(players).where(
+        players.c.room_id == room.id, players.c.account_id == user.id)).first()
+    if not player:
+        raise HTTPException(403, "forbidden")
+    return room, player

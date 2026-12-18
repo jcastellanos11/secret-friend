@@ -1,3 +1,4 @@
+import { Game } from "./Game";
 import { useState } from "react";
 import i18next from "i18next";
 import type { Dashboard, Settings } from "./api";
@@ -107,7 +108,8 @@ export function Summary({ settings: s }: { settings: Settings }) {
   )}</dl>;
 }
 
-export function Room({ data, action }: {
+export function Room({ roomId, data, action }: {
+  roomId: string;
   data: Dashboard; action: (path: string, body?: object) => void;
 }) {
   const { members, recipient, state, settings } = data;
@@ -115,12 +117,9 @@ export function Room({ data, action }: {
   const lobby = state === "lobby";
   const ready = members.length >= 4 && members.some(p => p.role === "moderator");
   return <>
-    <h1>{t(state)}</h1>
-    {recipient && <section className="match">
-      <span className="text-6xl">{recipient.avatar}</span>
-      <h2>{recipient.nickname}</h2>
-      <p className="whitespace-pre-wrap">{recipient.wishlist}</p>
-    </section>}
+    {data.play && recipient ?
+      <Game key={data.play.day} roomId={roomId} play={data.play} recipient={recipient}
+        settings={settings} action={action} /> : <h1>{t(state)}</h1>}
     {state === "scheduled" && <p>{t("locked")}</p>}
     <Summary settings={settings} />
     {data.invite && <>
@@ -149,7 +148,7 @@ export function Room({ data, action }: {
         if (confirm(t("confirm"))) action("draw");
       }}>{t("draw")}</button>
     </>}
-    {state !== "active" && <form onSubmit={e => {
+    {!data.play && <form onSubmit={e => {
       e.preventDefault();
       action("wishlist", {wishlist: new FormData(e.currentTarget).get("wishlist")});
     }}>

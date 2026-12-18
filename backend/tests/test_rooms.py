@@ -66,6 +66,8 @@ def pool(original_pool):
     with original_pool.begin() as db:
         upgrade_passwords(db)
         upgrade_accounts(db)
+        with Operations.context(MigrationContext.configure(db)):
+            import_module("migrations.versions.0004_gameplay").upgrade()
     return original_pool
 
 

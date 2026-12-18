@@ -3,12 +3,13 @@ import secrets
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import Engine, func, select
 from sqlalchemy.exc import IntegrityError
 
 from . import schemas as s
-from .auth import engine, normalize, owner, session
+from .auth import authenticate, engine, normalize, owner, room_session, session
+from .game import play_view
 from .clock import utc_now
 from .tables import assignments, players, rooms
 
@@ -113,21 +114,6 @@ def join(body: s.Join, identity=Depends(session), now: datetime = Depends(utc_no
         return add_player(db, user.id, room.id, body, "player")
 
 
-def room_session(identity=Depends(session), x_room_id: str = Header(pattern="^[a-f0-9]{32}$")):
-    return identity, x_room_id
-
-
-def authenticate(db, identity):
-    token, room_id = identity
-    user = owner(db, token)
-    room = db.execute(select(rooms).where(rooms.c.id == room_id).with_for_update()).first()
-    player = room and db.execute(select(players).where(
-        players.c.room_id == room.id, players.c.account_id == user.id)).first()
-    if not player:
-        raise HTTPException(403, "forbidden")
-    return room, player
-
-
 @router.get("/me")
 def dashboard(identity=Depends(room_session), now: datetime = Depends(utc_now),
               pool: Engine = Depends(engine)) -> s.Dashboard:
@@ -136,9 +122,10 @@ def dashboard(identity=Depends(room_session), now: datetime = Depends(utc_now),
         members = db.execute(select(players.c.id, players.c.nickname, players.c.avatar, players.c.role)
                              .where(players.c.room_id == room.id).order_by(players.c.nickname))
         state = "scheduled" if room.drawn_at else "lobby"
-        recipient = None
+        recipient = play = None
         if room.drawn_at and started(room, now):
-            state = "active"
+            play = play_view(db, room, me, now)
+            state = "active" if play.day else "ended"
             recipient = db.execute(
                 select(players.c.nickname, players.c.avatar, players.c.wishlist)
                 .join(assignments, assignments.c.recipient == players.c.id)
@@ -146,7 +133,7 @@ def dashboard(identity=Depends(room_session), now: datetime = Depends(utc_now),
                        players.c.room_id == room.id)
             ).mappings().one()
         return s.Dashboard(
-            settings=settings(room), state=state, me=me.id, wishlist=me.wishlist,
+            settings=settings(room), play=play, state=state, me=me.id, wishlist=me.wishlist,
             members=list(members.mappings()), recipient=recipient,
             invite=room.code if me.role == "host" else None,
         )

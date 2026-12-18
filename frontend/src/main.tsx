@@ -227,7 +227,7 @@ function App() {
         </> : <button onClick={back}>{t("refresh")}</button>}
       </> : page === "room" && data ? <>
         <button className="plain self-start" onClick={back}>← {t("rooms")}</button>
-        <Room key={roomId} data={data} action={action} />
+        <Room roomId={roomId} key={roomId} data={data} action={action} />
       </> : page === "backup" ? <>
         <h1>{t("backup")}</h1>
         <p>{t("backupHelp")}</p>

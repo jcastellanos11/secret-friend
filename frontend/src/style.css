@@ -65,3 +65,17 @@
 .card button[aria-pressed=true] { background: #165c50; color: white; }
 header { flex-wrap: wrap; }
 header > button { background: white; color: #165c50; }
+.panel, blockquote {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  border: 1px solid #d6e6de;
+  border-radius: 1rem;
+  padding: 1rem;
+  min-width: 0;
+}
+blockquote { background: #fffaee; white-space: pre-wrap; }
+details .panel, blockquote { margin-top: .65rem; }
+summary { cursor: pointer; font-weight: 600; }
+.panel select { min-width: 0; width: 100%; padding: .8rem; background: #e7f2ec; border-radius: .8rem; }
+.panel input[type=file] { font-size: .9rem; }

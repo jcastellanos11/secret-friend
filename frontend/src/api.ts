@@ -22,9 +22,22 @@ export type Settings = {
   minimum: string | null; maximum: string | null; currency: string | null;
 };
 type Player = { nickname: string; avatar: string };
+export type Sweet = "donut" | "candy" | "chocolate" | "coffee";
+type Prompt = Record<string, string>;
+export type Mission = {
+  id: string; day: number; prompt: Prompt; rating: number | null;
+  status: "offered" | "accepted" | "submitted" | "rated" | "auto_rated" | "rejected" | "protected" | "expired";
+};
+export type Play = {
+  day: number; cutoff: string; score: number; sent_note: boolean;
+  received_notes: {day: number; body: string; sweet: Sweet | null}[];
+  received: Mission[]; sent: Mission[]; next_attempt: number | null;
+  choices: Record<string, Prompt>; suggestion: string | null;
+};
 export type Dashboard = {
+  play: Play | null;
   settings: Settings;
-  state: "lobby" | "scheduled" | "active";
+  state: "lobby" | "scheduled" | "active" | "ended";
   members: (Player & { id: string; role: "host" | "nominee" | "moderator" | "player" })[];
   recipient: (Player & { wishlist: string }) | null;
   me: string; invite: string | null; wishlist: string;
@@ -47,11 +60,11 @@ export async function request<T>(path: string, body?: object, token?: string, ro
     headers: {
       ...(token && { Authorization: "Bearer " + token }),
       ...(roomId && { "X-Room-Id": roomId }),
-      ...(body && { "Content-Type": "application/json" }),
+      ...(body && { "Content-Type": body instanceof Blob ? "application/octet-stream" : "application/json" }),
     },
-    body: JSON.stringify(body),
+    body: body instanceof Blob ? body : JSON.stringify(body),
     cache: "no-store",
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(body instanceof Blob ? 60000 : 12000),
   });
   if (response.status === 204) return undefined as T;
   const result = await response.json();

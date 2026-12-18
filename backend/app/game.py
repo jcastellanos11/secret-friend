@@ -1,0 +1,190 @@
+"""Private daily play. authenticate() holds the room lock through commit."""
+from contextlib import contextmanager
+from datetime import datetime
+import json
+from pathlib import Path
+import secrets
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import Engine, select
+from starlette.concurrency import run_in_threadpool
+
+from . import schemas as s, scoring
+from .auth import authenticate, engine, room_session
+from .clock import utc_now
+from .photos import MAX_UPLOAD, sanitize
+from .tables import assignments, evidence, missions, notes
+
+router = APIRouter(prefix="/api")
+catalog_path = Path(__file__).resolve().parents[2] / "data" / "missions.example.json"
+CATALOG = {m["id"]: m["text"] for m in json.loads(catalog_path.read_text())["missions"]}
+
+
+def mission_list(db, room, giver):
+    return db.execute(select(missions).where(
+        missions.c.room_id == room.id, missions.c.giver == giver
+    ).order_by(missions.c.day, missions.c.attempt)).all()
+
+
+def options(sent):
+    used = {m.catalog_id for m in sent if m.catalog_id}
+    return {k: v for k, v in CATALOG.items() if k not in used} or CATALOG
+
+
+def visible(rows):
+    return [s.Mission(id=m.id, day=m.day, status=m.status, rating=m.rating,
+                      prompt={} if m.status == "protected" else m.prompt)
+            for m in reversed(rows)]
+
+
+def play_view(db, room, me, now):
+    day = scoring.advance(db, room, now)
+    incoming = db.scalar(select(assignments.c.giver).where(
+        assignments.c.room_id == room.id, assignments.c.recipient == me.id))
+    received = db.execute(select(notes.c.day, notes.c.body, notes.c.sweet).where(
+        notes.c.room_id == room.id, notes.c.giver == incoming).order_by(notes.c.day.desc()))
+    sent = mission_list(db, room, me.id)
+    today = [m for m in sent if m.day == day]
+    available = bool(day) and scoring.can_offer(today)
+    choices = options(sent) if available else {}
+    return s.Play(
+        day=day, cutoff=scoring.cutoff(room, day or room.days),
+        score=scoring.total(db, room, me.id),
+        sent_note=bool(db.scalar(select(notes.c.day).where(
+            notes.c.room_id == room.id, notes.c.giver == me.id, notes.c.day == day))),
+        received_notes=list(received.mappings()), sent=visible(sent),
+        received=visible(mission_list(db, room, incoming)),
+        next_attempt=len(today) + 1 if available else None,
+        choices=choices, suggestion=secrets.choice(list(choices)) if choices else None,
+    )
+
+
+@contextmanager
+def turn(pool, identity, now, expected_day=None):
+    with pool.begin() as db:
+        room, me = authenticate(db, identity)
+        day = scoring.advance(db, room, now)
+        if day and (expected_day is None or day == expected_day):
+            yield db, room, me, day
+            return
+    # Commit catch-up even when a stale tab tries to write after cutoff.
+    raise HTTPException(409, "day_closed")
+
+
+@router.post("/notes", status_code=204)
+def send_note(body: s.Note, identity=Depends(room_session), now: datetime = Depends(utc_now),
+              pool: Engine = Depends(engine)):
+    with turn(pool, identity, now, body.day) as (db, room, me, day):
+        if db.scalar(select(notes.c.day).where(
+                notes.c.room_id == room.id, notes.c.giver == me.id, notes.c.day == day)):
+            raise HTTPException(409, "note_sent")
+        db.execute(notes.insert().values(room_id=room.id, giver=me.id, created_at=now, **body.model_dump()))
+        scoring.score(db, room, me.id, day, "note", scoring.NOTE, now)
+
+
+@router.post("/missions", status_code=204)
+def offer(body: s.Offer, identity=Depends(room_session), now: datetime = Depends(utc_now),
+          pool: Engine = Depends(engine)):
+    with turn(pool, identity, now, body.day) as (db, room, me, day):
+        sent = mission_list(db, room, me.id)
+        today = [m for m in sent if m.day == day]
+        if not scoring.can_offer(today) or body.attempt != len(today) + 1:
+            raise HTTPException(409, "mission_blocked")
+        if (body.catalog_id is None) == (body.custom is None):
+            raise HTTPException(422, "invalid")
+        prompt = {"custom": body.custom} if body.custom else options(sent).get(body.catalog_id)
+        if not prompt:
+            raise HTTPException(422, "invalid")
+        mid = uuid4().hex
+        db.execute(missions.insert().values(
+            id=mid, room_id=room.id, giver=me.id, day=day, attempt=body.attempt,
+            catalog_id=body.catalog_id, prompt=prompt, status="offered", created_at=now))
+        scoring.score(db, room, me.id, day, "assign:" + mid, scoring.ASSIGN, now)
+
+
+def private_mission(db, room, me, mid, role):
+    m = db.execute(select(missions, assignments.c.recipient).join(assignments).where(
+        missions.c.room_id == room.id, missions.c.id == mid)).first()
+    if not m or me.id not in {
+        "sender": (m.giver,), "receiver": (m.recipient,), "pair": (m.giver, m.recipient)
+    }[role]:
+        raise HTTPException(404, "not_found")
+    return m
+
+
+def require(m, day, *states):
+    if m.day != day or m.status not in states:
+        raise HTTPException(409, "mission_blocked")
+
+
+@router.post("/decision", status_code=204)
+def decide(body: s.Decision, identity=Depends(room_session), now: datetime = Depends(utc_now),
+           pool: Engine = Depends(engine)):
+    with turn(pool, identity, now) as (db, room, me, day):
+        m = private_mission(db, room, me, body.id, "receiver")
+        require(m, day, "offered", "accepted")
+        if body.decision == "accept":
+            require(m, day, "offered")
+            state = "accepted"
+        elif body.decision == "protect":
+            state = "protected"
+            scoring.score(db, room, m.giver, day, "reverse:" + m.id, -scoring.ASSIGN, now)
+        else:
+            state = "rejected"
+            rejected = sum(x.day == day and x.status == "rejected"
+                           for x in mission_list(db, room, m.giver))
+            if rejected + 1 == scoring.MAX_REJECTED:
+                for player, role in [(me.id, "received"), (m.giver, "sent")]:
+                    scoring.score(db, room, player, day, "triple:" + role, scoring.TRIPLE_DECLINE, now)
+        db.execute(missions.update().where(missions.c.id == m.id).values(status=state))
+
+
+@router.post("/rate", status_code=204)
+def rate(body: s.Rating, identity=Depends(room_session), now: datetime = Depends(utc_now),
+         pool: Engine = Depends(engine)):
+    with turn(pool, identity, now) as (db, room, me, day):
+        m = private_mission(db, room, me, body.id, "sender")
+        require(m, day, "submitted")
+        db.execute(missions.update().where(missions.c.id == m.id).values(
+            status="rated", rating=body.rating, rated_at=now))
+        scoring.score(db, room, m.recipient, day, "rate:" + m.id, body.rating, now)
+
+
+def check_upload(pool, identity, mid, now, jpeg=None):
+    with turn(pool, identity, now) as (db, room, me, day):
+        m = private_mission(db, room, me, mid, "receiver")
+        require(m, day, "accepted")
+        if jpeg is not None:
+            db.execute(evidence.insert().values(mission_id=m.id, jpeg=jpeg))
+            db.execute(missions.update().where(missions.c.id == m.id).values(
+                status="submitted", submitted_at=now))
+
+
+async def read_photo(mid: s.MissionId, request: Request, identity=Depends(room_session),
+                 now: datetime = Depends(utc_now), pool: Engine = Depends(engine)):
+    await run_in_threadpool(check_upload, pool, identity, mid, now)
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > MAX_UPLOAD:
+            raise HTTPException(413, "invalid_photo")
+        raw.extend(chunk)
+    return await run_in_threadpool(sanitize, bytes(raw))
+
+
+@router.post("/evidence/{mid}", status_code=204)
+def upload(mid: s.MissionId, jpeg: bytes = Depends(read_photo), identity=Depends(room_session),
+           now: datetime = Depends(utc_now, use_cache=False), pool: Engine = Depends(engine)):
+    # Read and decode outside the lock, then check the fresh time and state again.
+    check_upload(pool, identity, mid, now, jpeg)
+
+
+@router.get("/evidence/{mid}", response_class=Response)
+def photo(mid: s.MissionId, identity=Depends(room_session), pool: Engine = Depends(engine)):
+    with pool.begin() as db:
+        room, me = authenticate(db, identity)
+        m = private_mission(db, room, me, mid, "pair")
+        data = db.scalar(select(evidence.c.jpeg).where(evidence.c.mission_id == m.id))
+        if not data:
+            raise HTTPException(404, "not_found")
+        return Response(data, media_type="image/jpeg", headers={"X-Content-Type-Options": "nosniff"})
