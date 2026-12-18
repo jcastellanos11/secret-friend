@@ -6,9 +6,10 @@ Status: baseline for implementation. Explicit decisions are normative; items mar
 
 - 4–20 participants at start; 5–14 configurable game days. Private invitation link. Joining is closed once the draw starts.
 - Creator is host/admin and also a player. Designate a distinct secondary moderator before starting; moderator accepts the role. Both have normal gameplay roles.
-- Each participant enters a nickname and emoji avatar; optional gift wishlist. **Default:** unique case-insensitive nickname per room, wishlist max 500 characters, editable until start. Wishlist visible only to assigned giver once started.
+- Each participant enters a nickname and emoji avatar; optional gift wishlist. **Default:** wishlist max 500 characters, editable until start. Wishlist visible only to assigned giver once started.
 - Creator sets minimum and maximum physical gift budget and currency before start; visible before joining, frozen at start. **Default:** physical exchange can be disabled; budget required if enabled, 0 ≤ min ≤ max, max > 0. No scoring effect, payment or currency conversion.
-- Nickname plus private recovery link; no password, email or external account. **Default:** high-entropy recovery token delivered privately once, token in URL fragment exchanged via POST, rotated on use; store only hashes and revoke previous session. Session uses secure bearer credential stored by client; do not put tokens in query strings. Lost recovery links cannot be recovered by guessing a nickname.
+- Each player uses one global account with a unique case-insensitive username and a confirmed password of at least eight characters. An account can participate once in each of multiple rooms. Each room retains its own case-insensitive unique nicknames, avatars, wishes and roles. A six-character room code or shared invitation identifies a room for joining. Login never requires an invitation and remains available after the draw.
+- Sessions persist until logout, replacement or recovery. Only the account owner uses a private recovery code to replace a forgotten password. Successful recovery replaces the code and revokes the old session without changing room memberships or assignments. Room roles grant no account recovery privileges.
 - Admin cannot see all assignments, private notes, private guesses or edit scores arbitrarily.
 
 ## Draw and lifecycle

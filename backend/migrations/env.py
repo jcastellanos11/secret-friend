@@ -1,6 +1,7 @@
 from alembic import context
 
-from app.db import database_engine, metadata
+from app.db import database_engine
+from app.tables import metadata
 
 engine = database_engine()
 if context.is_offline_mode():

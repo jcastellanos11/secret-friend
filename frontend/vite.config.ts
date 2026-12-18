@@ -6,6 +6,7 @@ export default defineConfig(({ mode }) => ({
   server: {
     proxy: {
       "/health": loadEnv(mode, ".", "API_").API_TARGET || "http://127.0.0.1:8000",
+      "/api": loadEnv(mode, ".", "API_").API_TARGET || "http://127.0.0.1:8000",
     },
   },
 }));

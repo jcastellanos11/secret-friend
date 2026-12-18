@@ -1,21 +1,41 @@
 # Implementation plan
 
-Status: P0 awaits direct database verification. P1 and later phases untouched. Deliver one vertical slice at a time. The original few-hour goal is a prototype target, not a guarantee for the expanded MVP. No phase may silently relax authorization, anonymity, deadline or privacy requirements.
+Status: P0 complete. P1 awaits manual multiplayer verification. P1.2 supersedes P1.1 authentication. PostgreSQL and browser checks remain pending. Deliver one vertical slice at a time. The original few-hour goal is a prototype target, not a guarantee for the expanded MVP. No phase may silently relax authorization, anonymity, deadline or privacy requirements.
 
-## P0 — Foundation
+## P0 — Foundation (complete)
 
-Backend pytest (1), frontend tests (3) and the production build passed. Safari confirmed the live API connection and EN → ES → TR → EN switching. Tests cover HTTP errors and malformed responses. PostgreSQL health and Alembic were manually confirmed. The sandbox blocked the backend `SELECT 1` check.
+Backend pytest (1), frontend tests (3) and the production build passed. Safari confirmed the live API connection and EN → ES → TR → EN switching. Tests cover HTTP errors and malformed responses. PostgreSQL health and Alembic were manually confirmed. The owner ran `SELECT 1` through the backend and confirmed the result was `1`.
 
-- [ ] Initialize backend/frontend, Git ignore, environment examples, local PostgreSQL setup, migrations and health endpoint.
+- [x] Initialize backend/frontend, Git ignore, environment examples, local PostgreSQL setup, migrations and health endpoint.
 - [x] React shell, responsive layout, EN/ES/TR translation bootstrap, API client and error handling.
 - [x] Configure test runner, injectable clock and local fixtures. Document actual startup commands.
 - Acceptance: clean local setup, API health, frontend communicates with API, three language switches, tests pass; no deployment or gameplay yet.
 
 ## P1 — Rooms and identity
-- [ ] Create/join/lobby, nickname/avatar, wishlist, gift budget/currency, date/timezone and reveal settings, host and secondary moderator.
-- [ ] Secure session and recovery flow; private invitation; lock membership on draw.
-- [ ] Transactional derangement and personal dashboard with recipient only.
-- Acceptance: four test participants join and recover sessions, no self/duplicate recipients, unauthorized room access denied, concurrent start/join safe, no hidden giver identifiers in payloads, role conflict checks.
+
+Use the documented defaults for case-insensitive nicknames, 500-character wishlists, optional physical gifts, accepted secondary moderator and scheduled midnight start. The draw locks membership before the selected date. Each player can still edit their wishlist until midnight. The API derives activation from the room calendar and the committed draw. Voting and reveal times are configuration only in P1.
+
+- [x] Create/join/lobby, nickname/avatar, wishlist, gift budget/currency, date/timezone and reveal settings, host and secondary moderator.
+- [x] Session authentication, shared room invitation and membership lock on draw. P1.2 supersedes the original credentials.
+- [x] Transactional derangement and personal dashboard with recipient only.
+- Acceptance: four test participants join and log back in, no self/duplicate recipients, unauthorized room access denied, concurrent start/join safe, no hidden giver identifiers in payloads, role conflict checks.
+
+Original P1 verification covered four-player registration and session replacement, stale credentials, role conflicts, invitation isolation, capacity, rollback, private responses across local midnight, room-scoped constraints and randomized draws for sizes 4–20. All six frontend tests and the production build passed. Safari confirmed the translated room forms and Swagger listed the routes.
+
+- [x] The owner applied `0001_rooms` locally with Alembic. All 17 PostgreSQL room tests passed in 1.46 seconds, including concurrent join and draw, with one non-blocking deprecation warning.
+- [ ] Complete the [manual four-player check](README.md#remaining-manual-four-player-check) in separate browser profiles. Verify invitation preview, joining, login, moderator acceptance, draw locking and private matches at room-local midnight.
+
+## P1.1 — Room authentication refinement (superseded)
+
+Revision `0002_passwords` introduced room passwords. P1.2 replaces those credentials and the administrative reset flow. Keep this revision in the migration chain.
+
+## P1.2 — Global accounts and room navigation
+
+- [x] Global username/password, owner-only recovery codes, persistent session, logout and multiple room memberships. Each legacy player retains a distinct identity.
+- [x] Join-first landing page, header login, six-character room codes, invitation autofill and contextual login/registration. Ordinary login opens a sole room. Returning authenticated visitors see My rooms. The public connection diagnostic is removed.
+- [x] Isolated backend tests passed (20 passed, one PostgreSQL-only skip, one deprecation warning). All 11 frontend tests and the production build passed. Populated migration coverage includes colliding nicknames and assignment preservation.
+- [ ] [Apply revision 0003_accounts and run PostgreSQL tests](README.md#upgrade-existing-rooms). The developer must confirm the live result.
+- [ ] Complete [manual four-player checks](README.md#remaining-manual-four-player-check) including multi-room navigation, recovery and role isolation.
 
 ## P2 — Playable core
 - [ ] Daily note and sweets, mission catalog (seed initially), random/selected/custom missions.
@@ -48,7 +68,8 @@ Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/aut
 | Entity | Responsibility / constraints |
 |---|---|
 | rooms | invite code, state, duration, timezone, dates, budget, admin/moderator |
-| participants | room, nickname, avatar, wishlist, credential hashes, active status |
+| accounts | unique username, password hash, session and recovery digests |
+| participants | account, room, nickname, avatar, wishlist, role, unique membership per room |
 | assignments | room, giver, recipient, suspended; unique giver and recipient per room |
 | notes | assignment, game day, text, sweet; unique assignment/day |
 | missions | assignment, game day, text snapshot, catalog ID, status, rating, timestamps; single unresolved mission per assignment/day |
@@ -59,14 +80,14 @@ Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/aut
 
 Use composite room-scoped foreign keys or equivalent validated constraints to prevent cross-room references. Use row locks/transactions for game start, mission transitions and settlement. Keep tokens and private object keys out of public serializers. Use stable error codes translated in frontend.
 
-Suggested REST groups: `/rooms` (create/preview/join/start), `/session` (recover), `/game/me`, `/game/notes`, `/game/missions` (list/assign/accept/decline/submit/rate), `/game/gallery`, `/game/reports`, `/game/vote`, `/game/results`, `/game/album`, `/health`. Derive participant from authenticated session, never from arbitrary actor IDs. Exact endpoint shapes can be determined in each phase and documented via OpenAPI.
+Suggested REST groups: `/rooms` (create/preview/join/start), authentication (registration, login, logout, owner recovery), `/game/me`, `/game/notes`, `/game/missions` (list/assign/accept/decline/submit/rate), `/game/gallery`, `/game/reports`, `/game/vote`, `/game/results`, `/game/album`, `/health`. Derive participant from authenticated session, never from arbitrary actor IDs. Exact endpoint shapes can be determined in each phase and documented via OpenAPI.
 
 Photo limits (proposed): JPEG/PNG/WebP input, max 5 MB uploaded, re-encode to JPEG or WebP max 1600 px long edge; one evidence photo per mission and max 10 meeting photos per participant. Validate decoded dimensions and enforce storage quota, clean orphan uploads. Use short-lived signed URLs, max 5 minutes, never extending beyond access deadline. Restrict CORS to approved origins. Development uses local storage adapter or isolated private bucket; production uses Supabase private storage. No video or arbitrary files.
 
 ## Verification matrix
 
 - Draw invariant for 4 and 20 players; randomized runs and reciprocal-pair possibility.
-- Nickname/session recovery, revocation, invite vs participant access; request authorization for every object.
+- Global login, owner recovery and session revocation, invite vs participant access; request authorization for every object.
 - Day boundary and timezone including DST; final-day shorter activity window; no clients online at cutoff; retries and concurrent settlement.
 - Mission transition tests: ordinary rejection replacement, 3 rejections, 3 completions, mixed 5 attempts, protected cancellation, accepted expiry, unrated evidence, rating race.
 - Ledger exact amounts and idempotency; negative totals; suspended exceptions; guess scoring for 5/7/14 days.

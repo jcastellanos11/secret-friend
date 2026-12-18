@@ -2,12 +2,12 @@
 
 A mobile-first multiplayer social game inspired by Colombian Amigo Secreto and its tradition of anonymous daily surprises (*endulzadas*). Players exchange kindness, challenge each other, protect their identities and create a shared memory album. It is not tied to Christmas or any holiday.
 
-**Status:** P0 foundation verified except for the direct database query. No gameplay or deployment. The final product name is undecided.
+**Status:** P0 complete. P1.2 global accounts and room navigation implemented. Local PostgreSQL migration and manual multiplayer acceptance pending. No deployment. The final product name is undecided.
 
 ## MVP experience
 
 - Private rooms for 4–20 players, lasting 5–14 game days.
-- Nicknames, emoji avatars and private recovery links; no account registration.
+- One global username and password, owner recovery codes and separate room nicknames and avatars.
 - Each participant is both a Secret Friend (giver) and a Cool Friend (recipient).
 - One optional anonymous note with an optional virtual sweet each day.
 - Sequential missions, photo evidence, ratings, points and penalties.
@@ -49,16 +49,16 @@ CODEX_START.md
 
 ## Local foundation
 
-Use Python 3.12 with venv, Node 24 (the tests run TypeScript directly), npm, OpenSSL and Docker Compose. Run commands from the repository root unless indicated. The API serves process health only. PostgreSQL is used by Alembic and there are no application tables or revisions yet.
+Use Python 3.12 with venv, Node 24 (the tests run TypeScript directly), npm, OpenSSL and Docker Compose. Run commands from the repository root unless indicated. The API exposes process health at `/health` and room actions under `/api`. Run `alembic upgrade head` before starting the API. Revision `0001_rooms` creates the room tables. Revision `0002_passwords` adds room passwords. Revision `0003_accounts` moves authentication to global accounts and assigns each room a six-character code.
 
-### Verified locally
+### P0 verification
 
 The local environment uses Python 3.12.16, Node 24.21.0, npm 11.19.0 and Compose 5.6.1.
 
 - Backend pytest passed (1 test) and pip reported no broken requirements. Installed versions include FastAPI 0.115.12, SQLAlchemy 2.0.41, Alembic 1.16.1, psycopg 3.2.9 and Uvicorn 0.34.3.
 - All three frontend tests and the TypeScript/Vite production build passed with React 19.3.1, i18next 25.3.2, TypeScript 5.9.3, Tailwind 4.3.5 and Vite 8.4.0.
 - Safari showed a live connection at `http://localhost:5173/`. Switching EN → ES → TR → EN changed the title, status and retry button. Tests covered translation key parity, mocked HTTP 503 and malformed health responses. A live outage was not simulated.
-- Manual checks confirmed healthy PostgreSQL on port 5432, an Alembic upgrade without reported errors, FastAPI on port 8000, Swagger UI and ReDoc. Direct SQL verification remains pending because the sandbox denied TCP access to port 5432.
+- Manual checks confirmed healthy PostgreSQL on port 5432, an Alembic upgrade without reported errors, FastAPI on port 8000, Swagger UI and ReDoc. The owner verified that the backend SQLAlchemy connection returned `1` for `SELECT 1`.
 - Git was already initialized. Git ignore checks confirmed that local environment files, virtual environments, dependency directories, caches and build output are excluded. Both `.env.example` files and the npm lockfile are eligible for tracking.
 
 ### Local setup
@@ -89,7 +89,7 @@ PYTHON
 python -m uvicorn app.main:app
 ```
 
-In another terminal run the client checks and start Vite. The optional frontend/.env can override API_TARGET as shown in frontend/.env.example. Vite proxies /health to the API during development. A static build needs a same-origin route for /health.
+In another terminal run the client checks and start Vite. The optional frontend/.env can override API_TARGET as shown in frontend/.env.example. Vite proxies `/health` and `/api` during development. A static build needs same-origin routes for both. Use HTTPS outside loopback development.
 
 ```sh
 curl -fsS http://127.0.0.1:8000/health
@@ -100,7 +100,40 @@ npm run build
 npm run dev
 ```
 
-Expect JSON with status `ok` and a UTC timestamp. Open the printed Vite URL at mobile width. Confirm the connected label and switch ES → TR → EN by keyboard. Stop the API, retry and check the localized error. Restart the API and retry to confirm recovery. Stop both servers with Ctrl+C and run `docker compose --env-file backend/.env stop db` from the root to retain local data.
+The health check returns status `ok` and a UTC timestamp. It is available directly at `/health`. The landing page no longer displays diagnostics. Stop both servers with Ctrl+C and run `docker compose --env-file backend/.env stop db` from the root to retain local data.
+
+## P1.2 accounts and navigation
+
+- **Join a room** takes a six-character code or invitation link. Opening an invitation fills the code and previews the settings. **Create a room** starts a new room. Both actions resume after login or registration. Pick a nickname, avatar and optional wishlist for each room. A single account can join a room only once.
+- **Log in** needs just a username and password. Ordinary login opens a sole room directly. With zero or several rooms, or when revisiting the app while signed in, you see **My rooms**. You can always return there to switch, join or create rooms. Roles, wishes and secret matches are checked separately for every room.
+- Usernames are case-insensitive and up to 48 characters. Passwords are 8–1,024 characters. Sessions persist in local storage across visits. Use separate browser profiles for separate players. A new login, logout or recovery revokes the previous bearer session. Use HTTPS outside loopback development.
+- Save the private, single-use **recovery code** shown on registration. Use **Forgot your password?** with your username, recovery code and a new password. Save the replacement code. To replace a lost code while signed in, confirm your current password in **My rooms**. Never share the code. Hosts and moderators cannot reset accounts. Without a password or recovery code there is no fallback.
+- The backend uses salted scrypt and stores session and recovery token digests. Limits per client address, endpoint and API process are 10 requests per minute for registration, login, recovery and code replacement, and 60 for other POST actions. Keep credentials and request bodies out of logs.
+
+### Upgrade existing rooms
+
+Keep any original passwordless sessions open. Stop the old API before upgrading. Run the following from the repository root with the local PostgreSQL service running.
+
+```sh
+cd backend
+.venv/bin/alembic upgrade head
+TEST_POSTGRES=1 .venv/bin/python -m pytest -q tests/test_rooms.py
+```
+
+Restart the API and Vite with the commands above. PostgreSQL tests create and remove isolated test schemas and require permission to do so.
+
+Revision `0003_accounts` creates **one account per existing participant**. It preserves participant IDs, roles, wishes, assignments, existing password hashes and sessions. Previous invitation links still work. Old admin reset links are invalid. No accounts are merged. For duplicate nicknames, the first participant by ID keeps the name and later ones receive the first free suffix such as `~2`. Existing nicknames are reserved. Check the username shown in My rooms from an existing session. A migrated account receives its first recovery code on password login or can generate one with its current password. Passwordless players must set a password from an existing authenticated session. Without one they cannot establish ownership. Back up local data before upgrading because the migration has no automatic downgrade.
+
+### Verification
+
+The owner previously verified 17 PostgreSQL tests for P1. For P1.2, isolated backend tests passed (20 passed, PostgreSQL concurrency test skipped, one Starlette/AnyIO warning). They include a populated upgrade with duplicate nicknames, global authentication, recovery, cross-room permissions and the private draw. All 11 frontend tests and the production build passed. The P1.2 migration has not been verified on live PostgreSQL.
+
+### Remaining manual four-player check
+
+1. In separate browser profiles, create a room with a future start date and join three players by code and link. Check that registration and login resume the selected action in EN, ES and TR. Verify the budget preview and nickname uniqueness.
+2. Log out and log in without an invitation. Confirm direct entry with one room and My rooms with zero or multiple rooms. Reopen while signed in and verify My rooms. Join a second room and check distinct roles and wishes.
+3. Use **Refresh** for lobby changes. Have a nominee accept the moderator role. Draw before the selected date. Verify membership locks and private matches remain hidden until room-local midnight.
+4. Recover one account using its code. Check that the prior session and code fail, both memberships remain, and each private match stays the same after midnight.
 
 Production: build the frontend, deploy the API, apply migrations, configure private object storage, configure exact CORS origins and HTTPS, verify retention cleanup and run a multi-player smoke test. No real player data in development seeds.
 

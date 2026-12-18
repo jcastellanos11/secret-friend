@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getHealth } from "../src/api.ts";
+import { checkPassword, getHealth, destination, invitation, request, restoreSession, storeSession } from "../src/api.ts";
 import { resources } from "../src/messages.ts";
 
 test("all three languages cover the same labels", () => {
@@ -25,4 +25,100 @@ test("HTTP failure and invalid health responses reject", async t => {
   await assert.rejects(getHealth(), /health_unavailable/);
   fetch.mock.mockImplementation(() => Response.json({ status: "ok" }));
   await assert.rejects(getHealth(), /invalid_health/);
+});
+
+test("room codes accept typed or pasted invitations, including legacy links", () => {
+  assert.equal(invitation(" abc123 "), "ABC123");
+  assert.equal(invitation("https://example.test/#invite=abc123"), "ABC123");
+  assert.equal(invitation("#invite=" + "x".repeat(43)), "x".repeat(43));
+  assert.throws(() => invitation("#reset=" + "x".repeat(43)), /invalid_link/);
+  assert.throws(() => invitation("12345"), /invalid_link/);
+});
+
+test("context takes precedence over the ordinary sole-room shortcut", () => {
+  const rooms = [{room_id: "first"}];
+  assert.equal(destination(null, true, []), "rooms");
+  assert.equal(destination(null, true, rooms), "room");
+  assert.equal(destination(null, true, [...rooms, {room_id: "second"}]), "rooms");
+  assert.equal(destination(null, false, rooms), "rooms");
+  for (const intent of ["join", "create"]) {
+    assert.equal(destination(intent, true, rooms), intent);
+    assert.equal(destination(intent, false, []), intent);
+  }
+});
+
+test("private credentials stay out of URLs and server errors are preserved", async t => {
+  t.mock.method(globalThis, "fetch", (url, init) => {
+    assert.equal(url, "/api/recover");
+    assert.equal(init.method, "POST");
+    assert.equal(JSON.parse(init.body).code, "private");
+    assert.equal(init.cache, "no-store");
+    return Response.json({detail: "unauthorized"}, {status: 401});
+  });
+  await assert.rejects(request("recover", {code: "private"}), /unauthorized/);
+});
+
+test("room actions authenticate via bearer and accept empty responses", async t => {
+  t.mock.method(globalThis, "fetch", (url, init) => {
+    assert.equal(url, "/api/draw");
+    assert.equal(init.headers["X-Room-Id"], "room-id");
+    assert.equal(init.headers.Authorization, "Bearer private");
+    return new Response(null, {status: 204});
+  });
+  await request("draw", {}, "private", "room-id");
+});
+
+test("registration and reset count characters and preserve spaces", () => {
+  assert.throws(() => checkPassword("🔑".repeat(7), "🔑".repeat(7)), /length/);
+  assert.throws(() => checkPassword("password ", "password"), /mismatch/);
+  checkPassword("🔑".repeat(8), "🔑".repeat(8));
+});
+
+test("all auth screens and server errors have a translation", () => {
+  for (const {translation} of Object.values(resources)) {
+    for (const key of ["login", "exit", "username", "register", "password", "confirmation",
+      "forgot", "recover", "rotate", "backup", "recovery", "newPassword", "loginOnly", "length",
+      "rooms", "roomCode", "username_taken", "already_joined", "invalid_credentials",
+      "invalid_code", "unauthorized", "limited", "mismatch"]) {
+      assert.ok(translation[key]?.trim(), key);
+    }
+  }
+});
+
+test("login needs no invitation and keeps credentials out of URLs", async t => {
+  const body = {username: "player", password: "private password"};
+  t.mock.method(globalThis, "fetch", (url, init) => {
+    assert.equal(url, "/api/login");
+    assert.equal(init.method, "POST");
+    assert.deepEqual(JSON.parse(init.body), body);
+    assert.equal(init.headers.Authorization, undefined);
+    return Response.json({session: "session"});
+  });
+  assert.deepEqual(await request("login", body), {session: "session"});
+});
+
+test("the bearer survives a fresh tab and logout removes it", t => {
+  function storage() {
+    const values = new Map();
+    return {
+      getItem: key => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+      removeItem: key => values.delete(key),
+    };
+  }
+  for (const key of ["localStorage", "sessionStorage"]) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, {configurable: true, writable: true, value: storage()});
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original);
+      else delete globalThis[key];
+    });
+  }
+  sessionStorage.setItem("session", "legacy");
+  assert.equal(restoreSession(), "legacy");
+  storeSession("current");
+  globalThis.sessionStorage = storage();
+  assert.equal(restoreSession(), "current");
+  storeSession();
+  assert.equal(restoreSession(), undefined);
 });

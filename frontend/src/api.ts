@@ -15,3 +15,74 @@ export async function getHealth(): Promise<Health> {
   ) throw new Error("invalid_health");
   return { status: data.status, timestamp: data.timestamp };
 }
+
+export type Settings = {
+  days: number; capacity: number; timezone: string; start_date: string;
+  vote_time: string; reveal_time: string;
+  minimum: string | null; maximum: string | null; currency: string | null;
+};
+type Player = { nickname: string; avatar: string };
+export type Dashboard = {
+  settings: Settings;
+  state: "lobby" | "scheduled" | "active";
+  members: (Player & { id: string; role: "host" | "nominee" | "moderator" | "player" })[];
+  recipient: (Player & { wishlist: string }) | null;
+  me: string; invite: string | null; wishlist: string;
+};
+export type Credentials = { session: string; recovery: string | null };
+export type Account = {
+  username: string; needs_password: boolean;
+  rooms: {room_id: string; code: string; nickname: string; start_date: string}[];
+};
+export type Intent = "join" | "create" | null;
+
+export function destination(intent: Intent, ordinaryLogin: boolean, rooms: Account["rooms"]) {
+  if (intent) return intent;
+  return ordinaryLogin && rooms.length === 1 ? "room" : "rooms";
+}
+
+export async function request<T>(path: string, body?: object, token?: string, roomId?: string): Promise<T> {
+  const response = await fetch("/api/" + path, {
+    method: body ? "POST" : "GET",
+    headers: {
+      ...(token && { Authorization: "Bearer " + token }),
+      ...(roomId && { "X-Room-Id": roomId }),
+      ...(body && { "Content-Type": "application/json" }),
+    },
+    body: JSON.stringify(body),
+    cache: "no-store",
+    signal: AbortSignal.timeout(12000),
+  });
+  if (response.status === 204) return undefined as T;
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.detail || "unavailable");
+  return result;
+}
+
+export function invitation(value: string) {
+  const input = value.trim();
+  if (/^[a-z0-9]{6}$/i.test(input)) return input.toUpperCase();
+  const fragment = input.split("#")[1];
+  const token = new URLSearchParams(fragment).get("invite");
+  if (token && /^[a-z0-9]{6}$/i.test(token)) return token.toUpperCase();
+  if (token && /^[a-zA-Z0-9_-]{43}$/.test(token)) return token;
+  throw new Error("invalid_link");
+}
+
+export function checkPassword(password: string, confirmation: string) {
+  const size = Array.from(password).length;
+  if (size < 8 || size > 1024) throw new Error("length");
+  if (password !== confirmation) throw new Error("mismatch");
+}
+
+// P1 kept credentials in the original tab. Preserve access during password setup.
+export function restoreSession() {
+  return sessionStorage.getItem("session") ?? localStorage.getItem("session") ?? undefined;
+}
+
+export function storeSession(value?: string) {
+  const legacy = sessionStorage.getItem("session");
+  sessionStorage.removeItem("session");
+  if (value) localStorage.setItem("session", value);
+  else if (!legacy || localStorage.getItem("session") === legacy) localStorage.removeItem("session");
+}

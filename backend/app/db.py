@@ -17,4 +17,4 @@ def database_engine():
         port=5432,
         database="foundation",
     )
-    return create_engine(url)
+    return create_engine(url, hide_parameters=True)
