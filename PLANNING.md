@@ -1,0 +1,79 @@
+# Implementation plan
+
+Status: P0 awaits direct database verification. P1 and later phases untouched. Deliver one vertical slice at a time. The original few-hour goal is a prototype target, not a guarantee for the expanded MVP. No phase may silently relax authorization, anonymity, deadline or privacy requirements.
+
+## P0 — Foundation
+
+Backend pytest (1), frontend tests (3) and the production build passed. Safari confirmed the live API connection and EN → ES → TR → EN switching. Tests cover HTTP errors and malformed responses. PostgreSQL health and Alembic were manually confirmed. The sandbox blocked the backend `SELECT 1` check.
+
+- [ ] Initialize backend/frontend, Git ignore, environment examples, local PostgreSQL setup, migrations and health endpoint.
+- [x] React shell, responsive layout, EN/ES/TR translation bootstrap, API client and error handling.
+- [x] Configure test runner, injectable clock and local fixtures. Document actual startup commands.
+- Acceptance: clean local setup, API health, frontend communicates with API, three language switches, tests pass; no deployment or gameplay yet.
+
+## P1 — Rooms and identity
+- [ ] Create/join/lobby, nickname/avatar, wishlist, gift budget/currency, date/timezone and reveal settings, host and secondary moderator.
+- [ ] Secure session and recovery flow; private invitation; lock membership on draw.
+- [ ] Transactional derangement and personal dashboard with recipient only.
+- Acceptance: four test participants join and recover sessions, no self/duplicate recipients, unauthorized room access denied, concurrent start/join safe, no hidden giver identifiers in payloads, role conflict checks.
+
+## P2 — Playable core
+- [ ] Daily note and sweets, mission catalog (seed initially), random/selected/custom missions.
+- [ ] Sequential mission state machine, ordinary/protected declines, photo upload, evidence rating and score ledger.
+- [ ] Day cutoff settlement and limits, expiry and fallback ratings.
+- Acceptance: one note/day; three completions or three ordinary declines close the day; mixed five-attempt case works; outstanding rating blocks next assignment; unfinished mission earns zero; fallback +3/−5; duplicate calls/concurrent writes do not duplicate rewards; photo access limited to pair before cutoff.
+
+## P3 — Daily experience and moderation
+- [ ] Daily gallery, uploader attribution only; private photos and metadata stripping.
+- [ ] Report queue, conflict routing, warning/removal/expulsion and relationship suspension.
+- [ ] Minimal scheduled settlement and retention cleanup plus catch-up on request.
+- Acceptance: gallery hidden until cutoff; no sender, mission text, rating or timestamps exposed; cross-room access denied; safety declines penalty-free; moderator cannot rule on own report; expelled token revoked; innocent roles protected.
+
+## P4 — Final experience
+- [ ] Final voting window, guess/unknown and optional favorite vote, reveal transaction, leaderboard and 17 awards.
+- [ ] Optional meeting photo upload and chronological private album; 30-day expiry.
+- Acceptance: no early voting/results; guesses private until reveal; correct guess applies ±2×days once; no guess/abstention no penalty; ties and award eligibility tested; meeting photo no points; expiration revokes access and cleans storage.
+
+## P5 — Release verification
+- [ ] Complete and review 100–200 translated missions; replace seed with approved catalog (owner review required).
+- [ ] Complete localization, responsive checks, accessibility basics, error/loading states and essential integration tests.
+- [ ] Verify current hosting limits, cost, secrets, database/storage backups as appropriate, CORS, HTTPS, scheduled cleanup support; deploy only with user approval.
+- [ ] Smoke test a complete room with four simulated users and injected dates; test real production access with separate disposable room. Verify image cleanup and no public buckets.
+- Acceptance: owner approves catalog; all critical tests pass; actual working URLs and setup instructions recorded; no production demo bypass. If deployment blocked, report exact blocker, do not claim release.
+
+## Minimal implementation design (proposed)
+
+Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/auth, missions, scoring/settlement, moderation and results. No generic game engine.
+
+| Entity | Responsibility / constraints |
+|---|---|
+| rooms | invite code, state, duration, timezone, dates, budget, admin/moderator |
+| participants | room, nickname, avatar, wishlist, credential hashes, active status |
+| assignments | room, giver, recipient, suspended; unique giver and recipient per room |
+| notes | assignment, game day, text, sweet; unique assignment/day |
+| missions | assignment, game day, text snapshot, catalog ID, status, rating, timestamps; single unresolved mission per assignment/day |
+| photos | room, uploader, mission or meeting, private object key, publication/removal/expiry |
+| score_events | room, participant, event key, amount, day; unique idempotency key |
+| votes | participant, suspect, favorite; unique participant per room |
+| reports | room, target, reason, state, moderator action, private audit fields |
+
+Use composite room-scoped foreign keys or equivalent validated constraints to prevent cross-room references. Use row locks/transactions for game start, mission transitions and settlement. Keep tokens and private object keys out of public serializers. Use stable error codes translated in frontend.
+
+Suggested REST groups: `/rooms` (create/preview/join/start), `/session` (recover), `/game/me`, `/game/notes`, `/game/missions` (list/assign/accept/decline/submit/rate), `/game/gallery`, `/game/reports`, `/game/vote`, `/game/results`, `/game/album`, `/health`. Derive participant from authenticated session, never from arbitrary actor IDs. Exact endpoint shapes can be determined in each phase and documented via OpenAPI.
+
+Photo limits (proposed): JPEG/PNG/WebP input, max 5 MB uploaded, re-encode to JPEG or WebP max 1600 px long edge; one evidence photo per mission and max 10 meeting photos per participant. Validate decoded dimensions and enforce storage quota, clean orphan uploads. Use short-lived signed URLs, max 5 minutes, never extending beyond access deadline. Restrict CORS to approved origins. Development uses local storage adapter or isolated private bucket; production uses Supabase private storage. No video or arbitrary files.
+
+## Verification matrix
+
+- Draw invariant for 4 and 20 players; randomized runs and reciprocal-pair possibility.
+- Nickname/session recovery, revocation, invite vs participant access; request authorization for every object.
+- Day boundary and timezone including DST; final-day shorter activity window; no clients online at cutoff; retries and concurrent settlement.
+- Mission transition tests: ordinary rejection replacement, 3 rejections, 3 completions, mixed 5 attempts, protected cancellation, accepted expiry, unrated evidence, rating race.
+- Ledger exact amounts and idempotency; negative totals; suspended exceptions; guess scoring for 5/7/14 days.
+- Gallery and report privacy; image validation and stripping; signed URL access; removal and 30-day purge.
+- Final votes, unknown, abstention, ties, award eligibility and no premature disclosure.
+- EN/ES/TR key parity and basic mobile keyboard/touch flow.
+
+## Owner review items (nonblocking defaults unless stated)
+
+The numeric values −3 / +5 / −5 for missed assignment, no received mission, and triple rejection are proposed; +3/−5 missing evaluation is confirmed. Assignment reward on ordinary rejected missions, final-day schedule, start timing, gift-exchange toggle, award thresholds, storage limits and moderation edge cases are defaults documented in the rules. Review before P2/P3 as relevant. Complete catalog approval is a release blocker, not a P0 blocker.

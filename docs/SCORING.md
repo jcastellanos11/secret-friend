@@ -1,0 +1,62 @@
+# Scoring and awards — MVP
+
+All score events are authoritative on the server. Negative totals are allowed (proposed default). No score writes from the client. Record immutable event keys and amounts; enforce uniqueness and transactionally settle each event once. Reversals are separate events, not silent edits. Score = sum of events. Do not duplicate numeric rules in UI.
+
+## Score table
+
+| Event | Points | Status |
+|---|---:|---|
+| Daily anonymous note sent | +1 | Confirmed |
+| Valid mission assigned | +1 | Confirmed base; see eligibility default |
+| Mission rated | +1…+5 | Confirmed |
+| Submitted mission not rated by cutoff (recipient) | +3 | Confirmed |
+| Submitted mission not rated by cutoff (sender) | −5 | Confirmed |
+| No mission assigned in eligible day | −3 | Proposed amount |
+| No mission received in eligible day | +5 | Proposed amount |
+| Three ordinary rejections in one day (recipient) | −5 | Both penalized confirmed; amount proposed |
+| Three ordinary rejections in one day (sender) | −5 | Both penalized confirmed; amount proposed |
+| Accepted but unfinished / unanswered mission | 0 | Accepted unfinished confirmed; unanswered default |
+| Correct final guess | +2 × configured days | Confirmed |
+| Identity correctly guessed by recipient | −2 × configured days | Confirmed |
+| Incorrect/unknown/no guess | 0 | Confirmed |
+| Favorite vote, virtual sweet, meeting photo, award | 0 | Confirmed or previously proposed no extra points |
+
+## Eligibility and settlement defaults
+
+- Award assignment +1 for each valid mission when sent, including ordinary rejected missions. Reverse the point for substantiated misconduct, or a safety-cancelled mission pending review (restore only if cleared). This follows the user's per-mission reward but rejected-mission eligibility was not explicitly finalized.
+- No-mission daily events are assessed at the activity cutoff, only for active eligible relationships. Count valid assignments (including ordinary rejected ones), not safety-cancelled or void assignments. If no valid mission was received because of a protected cancellation, recipient qualifies for compensation; sender inactivity penalty applies only if responsible and had an opportunity to assign. Suppress penalties where moderation or suspension blocked play. No compensation for voluntary ordinary rejections. No stacking per missed mission.
+- Triple rejection penalty is once per relationship/day per participant role. Protected declines and safety reports never count. Both participants may incur different penalties through their two roles on the same day.
+- Unrated-photo fallback is applied once per submitted mission at cutoff; no penalty for a mission without submitted evidence. If moderation prevents rating, protect innocent sender from penalty and still give recipient fallback if evidence is valid.
+- A player can send 3 completed missions and have 2 rejected attempts, for 5 ordinary attempts, before the completion limit closes. If every valid attempt earns +1, maximum regular daily score is 21 (1 note + 5 assignments + 15 received mission points). A rejection-free perfect day earns 19. Earlier 19-point maximum estimates assumed no extra rejected attempts. Protected cancellations can require separate adjustments; do not use a hardcoded daily maximum for score validation.
+- Guess bonus/penalty uses configured duration, not elapsed calendar days. Example: 5 days → ±10; 7 → ±14; 14 → ±28. Correct guess rewards guesser and penalizes their actual giver in one transaction. No bonus simply for remaining hidden. A suspended/expelled relationship is excluded from guess scoring.
+- Keep individual scores private until reveal; no live public leaderboard. Tied scores share rank (competition ranking default: 1, 1, 3).
+
+## Example (7-day game)
+
+Player sends 6 notes, assigns 12 valid missions, receives mission ratings totaling 40, misses one assignment day (−3), receives none on one eligible day (+5), misses one evaluation (−5), has one triple-rejection penalty (−5), guesses correctly (+14), and is discovered (−14): 6+12+40−3+5−5−5+14−14 = **50 points**. Rating sum includes any auto-ratings received. This is a scoring illustration, not a complete event timeline.
+
+## Awards
+
+These are recognitions, not extra points. Names and translations are proposed display strings; stable identifiers are authoritative. At reveal, calculate from eligible non-expelled players and valid activity. Multiple awards per person and shared ties are allowed. No award when nobody qualifies. Safety-related declines, removed content and suspended periods must not disadvantage innocent players. For comparisons affected by suspension, exclude participants without sufficient opportunity; default: only players with fully eligible role-days qualify for that role's comparative awards, except identity awards and overall score. Offer room-level toggle for teasing awards (default on only if disclosed before joining).
+
+| ID | EN | ES | TR | Criterion |
+|---|---|---|---|---|
+| golden | Golden Friend | Amigo de oro | Altın Arkadaş | Highest final score |
+| favorite | People's Favorite | Favorito del grupo | Grubun Favorisi | Most valid favorite votes, at least 1 |
+| brave | The Brave One | El más valiente | En Cesur | Fewest ordinary rejections; at least one completed mission; ties use more completed missions |
+| committed | Most Committed | El más comprometido | En Özverili | Most days with both a valid mission sent and a note; at least 1 |
+| disguise | Master of Disguise | Maestro del disfraz | Gizlenme Ustası | Eligible identity not discovered (including unknown guess) |
+| coolest | Coolest Friend | El amigo más cool | En Havalı Arkadaş | Most completed missions, at least 1 |
+| creative | Creative Soul | El más creativo | En Yaratıcı | Highest mean actual rating, at least 1 manually rated mission; exclude fallback ratings |
+| sweetest | Sweetest Friend | El más dulce | En Tatlı Arkadaş | Most notes, at least 1 |
+| solver | Mystery Solver | Descifrador de secretos | Gizem Çözücü | Correct final guess |
+| ghost | The Ghost | El fantasma | Hayalet | Fewest notes, only if below eligible daily maximum |
+| lazy | The Lazy Panda | El más perezoso | Tembel Panda | Fewest completed missions, only if below 3/day maximum |
+| sleepy | Sleepy Friend | El dormilón | Uykucu Arkadaş | Fewest valid missions assigned, only if below one per eligible day on at least one day (default threshold) |
+| busted | Busted! | ¡Descubierto! | Yakalandın! | Identity discovered |
+| chicken | The Chicken | El gallina | Korkak Tavuk | Most ordinary rejections, at least 1 |
+| procrastinator | Procrastinator | El procrastinador | Ertelemeci | Most accepted missions expired unfinished, at least 1 |
+| judge | Missing Judge | El juez desaparecido | Kayıp Hakem | Most missed evaluations, at least 1 |
+| too_far | You Went Too Far, Buddy! | ¡Te pasaste, amiguito! | Biraz Abarttın, Dostum! | Most assigned missions ordinarily rejected by recipient, at least 1 |
+
+**Default tie refinement:** suppress comparative teasing awards if every eligible participant has the same value; do not suppress event awards (e.g. Busted). For Brave One, the lowest raw rejection count is requested; minimum completion and tiebreaker are proposed safeguards. Awards are presented only after reveal.

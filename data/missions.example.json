@@ -1,0 +1,86 @@
+{
+  "status": "development_seed_unreviewed",
+  "release_requirement": "100–200 owner-reviewed missions, with English, Spanish and Turkish translations",
+  "missions": [
+    {
+      "id": "orange",
+      "category": "observation",
+      "text": {
+        "en": "Take a photo of something orange.",
+        "es": "Toma una foto de algo de color naranja.",
+        "tr": "Turuncu renkte bir şeyin fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "paper-heart",
+      "category": "creativity",
+      "text": {
+        "en": "Make a small paper heart and photograph it.",
+        "es": "Haz un pequeño corazón de papel y fotografíalo.",
+        "tr": "Kâğıttan küçük bir kalp yap ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "favorite-mug",
+      "category": "daily-life",
+      "text": {
+        "en": "Take a photo of your favorite mug.",
+        "es": "Toma una foto de tu taza favorita.",
+        "tr": "En sevdiğin kupanın fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "smile-drawing",
+      "category": "humor",
+      "text": {
+        "en": "Draw a funny smiling face and photograph it.",
+        "es": "Dibuja una cara sonriente divertida y fotografíala.",
+        "tr": "Komik bir gülen yüz çiz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "kind-note",
+      "category": "kindness",
+      "text": {
+        "en": "Write a kind wish on paper and photograph it without names.",
+        "es": "Escribe un buen deseo en papel y fotografíalo sin nombres.",
+        "tr": "Kâğıda güzel bir dilek yaz ve isim kullanmadan fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "three-colors",
+      "category": "observation",
+      "text": {
+        "en": "Arrange three objects of different colors and take a photo.",
+        "es": "Organiza tres objetos de colores distintos y toma una foto.",
+        "tr": "Farklı renklerde üç nesneyi düzenle ve fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "leaf",
+      "category": "nature",
+      "text": {
+        "en": "Photograph a leaf or a plant you can safely access.",
+        "es": "Fotografía una hoja o una planta a la que puedas acceder de forma segura.",
+        "tr": "Güvenli bir şekilde ulaşabileceğin bir yaprağın veya bitkinin fotoğrafını çek."
+      },
+      "reviewed": false
+    },
+    {
+      "id": "word",
+      "category": "culture",
+      "text": {
+        "en": "Write a word you like in another language on paper and photograph it.",
+        "es": "Escribe en papel una palabra que te guste en otro idioma y fotografíala.",
+        "tr": "Başka bir dilde sevdiğin bir kelimeyi kâğıda yaz ve fotoğrafını çek."
+      },
+      "reviewed": false
+    }
+  ]
+}
