@@ -1,4 +1,5 @@
-import { Safety, type Action } from "./Safety";
+import { FinalePanel } from "./Finale";
+import { Gallery, Safety, type Action } from "./Safety";
 import { Game, type View } from "./Game";
 import { useState } from "react";
 import i18next from "i18next";
@@ -77,6 +78,9 @@ export function Configuration() {
       <label>{t("reveal")}<input name="reveal_time" type="time" defaultValue="20:00" required /></label>
     </div>
     <label className="flex items-center gap-3 py-2">
+      <input type="checkbox" name="teasing" defaultChecked />{t("teasing")}
+    </label>
+    <label className="flex items-center gap-3 py-2">
       <input type="checkbox" checked={gifts} onChange={e => setGifts(e.target.checked)} />{t("gifts")}
     </label>
     {gifts && <>
@@ -94,6 +98,7 @@ export function Summary({ settings: s }: { settings: Settings }) {
     ["start", s.start_date + " · 00:00"], ["timezone", s.timezone],
     ["days", s.days], ["capacity", s.capacity],
     ["vote", s.vote_time.slice(0, 5)], ["reveal", s.reveal_time.slice(0, 5)],
+    ["teasing", t(s.teasing ? "enabled" : "off")],
     ["gifts", s.currency ? `${s.minimum} – ${s.maximum} ${s.currency}` : t("off")],
   ] as const;
   return <dl>{rows.map(([key, value]) =>
@@ -130,7 +135,7 @@ export function Room({ roomId, data, action, username, view, go, rotate, logout,
   const self = members.find(p => p.id === data.me)!;
   const lobby = state === "lobby";
   const ready = members.length >= 4 && members.some(p => p.role === "moderator");
-  const active = view === "sent" ? "notes" : view === "assigned" ? "missions" : view;
+  const active = view === "album" || view === "results" ? "dashboard" : view === "sent" ? "notes" : view === "assigned" ? "missions" : view;
   return <>
     <nav className="game-nav" aria-label={t("gameNav")}>
       {tabs.map(([target, label, path]) => <button key={target}
@@ -173,11 +178,20 @@ export function Room({ roomId, data, action, username, view, go, rotate, logout,
       <h2>{t("accountSettings")}</h2>
       <button onClick={rotate}>{t("rotate")}</button>
       <button className="plain" onClick={logout}>{t("exit")}</button>
-    </> : view !== "event" ?
-      <Game key={play?.day} data={data} view={view} go={go} roomId={roomId} action={action} /> :
-      <>
+    </> : view === "results" || view === "album" ? <>
+      <button className="plain self-start" onClick={() => go("dashboard")}>← {t("dashboard")}</button>
+      {view === "results" && play?.finale?.standings &&
+        <FinalePanel finale={play.finale} data={data} action={action} roomId={roomId} />}
+      {view === "album" && play && <Gallery play={play} roomId={roomId} action={action}
+        nickname={self.nickname} album timezone={settings.timezone} />}
+    </> : view !== "event" ? <>
+      <Game key={play?.day} data={data} view={view} go={go} roomId={roomId} action={action} />
+      {view === "dashboard" && play && <Gallery play={play} roomId={roomId} action={action}
+        nickname={self.nickname} album={false} timezone={settings.timezone} />}
+    </> : <>
         <h1>{t(play ? "event" : state)}</h1>
-        {play && <Safety play={play} roomId={roomId} action={action} nickname={self.nickname} />}
+        {play?.finale?.voting && <FinalePanel finale={play.finale} data={data} action={action} roomId={roomId} />}
+        {play && <Safety play={play} roomId={roomId} action={action} />}
         {state === "scheduled" && <p>{t("locked")}</p>}
         <Summary settings={settings} />
         {data.invite && <>

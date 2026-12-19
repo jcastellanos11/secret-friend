@@ -1,10 +1,11 @@
 import { useState } from "react";
 import i18next from "i18next";
-import type { Dashboard, Mission, Play, Sweet } from "./api";
+import type { Dashboard, Mission, Play } from "./api";
+import { SurpriseJar } from "./SurpriseJar";
+import { gifts, giftGroups } from "./gifts";
 import { Photo, Report, type Action } from "./Safety";
 
 const t = (key: string) => i18next.t(key);
-const sweets: Record<Sweet, string> = {donut: "🍩", candy: "🍬", chocolate: "🍫", coffee: "☕"};
 
 const text = (prompt: Mission["prompt"]) => prompt.custom ?? prompt[i18next.language] ?? prompt.en;
 
@@ -18,13 +19,18 @@ function NoteForm({ day, action }: {day: number; action: Action}) {
     <small>{t("anonymous")}</small>
     <fieldset>
       <legend>{t("sweet")}</legend>
-      <div className="grid grid-cols-5 gap-1">
-        {["", ...Object.keys(sweets)].map(key => <label className="avatar" key={key}>
-          <input className="sr-only" type="radio" name="sweet" value={key}
-            defaultChecked={!key} aria-label={t(key || "none")} />
-          <span title={t(key || "none")}>{sweets[key as Sweet] || "−"}</span>
-        </label>)}
-      </div>
+      <label className="flex items-center gap-2">
+        <input type="radio" name="sweet" value="" defaultChecked />{t("none")}
+      </label>
+      {Object.entries(giftGroups).map(([category, group]) => <div key={category}>
+        <small className="my-2">{t(category)}</small>
+        <div className="grid grid-cols-4 sm:grid-cols-8 gap-1">
+          {Object.entries(group).map(([key, icon]) => <label className="avatar" key={key}>
+            <input className="sr-only" type="radio" name="sweet" value={key} aria-label={t(key)} />
+            <span title={t(key)}>{icon}</span>
+          </label>)}
+        </div>
+      </div>)}
     </fieldset>
     <button className="primary">{t("sendNote")}</button>
   </form>;
@@ -65,8 +71,8 @@ function MissionCard({ m, sent, roomId, action, hidden }: {
 }) {
   const {id, status} = m;
   const respond = (decision: string) => action("decision", {id, decision});
-  return <article className="panel">
-    <small>{t("day")} {m.day} · {t(status)} {m.rating && "★ " + m.rating + "/5"}</small>
+  return <article className="panel mission" data-status={status}>
+    <small className="mission-status">{t("day")} {m.day} · {t(status)} {m.rating && "★ " + m.rating + "/5"}</small>
     {status !== "protected" && <strong className="whitespace-pre-wrap">{text(m.prompt)}</strong>}
     {!sent && status === "offered" &&
       <button className="primary" onClick={() => respond("accept")}>{t("take")}</button>}
@@ -103,7 +109,7 @@ function MissionCard({ m, sent, roomId, action, hidden }: {
   </article>;
 }
 
-export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "event" | "profile";
+export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "event" | "album" | "results" | "profile";
 
 export function Game({ data, action, roomId, view, go }: {
   data: Dashboard; action: Action; roomId: string; view: View; go: (view: View) => void;
@@ -121,9 +127,9 @@ export function Game({ data, action, roomId, view, go }: {
   const incoming = play.received[0];
   const outgoing = play.sent[0];
   const rate = outgoing?.status === "submitted" && !play.hidden_photos.includes(outgoing.id);
-  const match = recipient ? <div className="panel">
+  const match = recipient ? <div className="panel text-center">
     <small>{t("active")}</small>
-    <h2>{recipient.avatar} {recipient.nickname}</h2>
+    <h2><span className="block text-3xl mb-1">{recipient.avatar}</span>{recipient.nickname}</h2>
     {recipient.wishlist && <p className="whitespace-pre-wrap">{recipient.wishlist}</p>}
   </div> : <p>{t("suspended")}</p>;
 
@@ -144,6 +150,12 @@ export function Game({ data, action, roomId, view, go }: {
         {day > 0 && <small className="mt-2">{t("until")} {new Date(play.cutoff).toLocaleString(i18next.language,
           {timeZone: settings.timezone, dateStyle: "medium", timeStyle: "short"})} · {settings.timezone}</small>}
       </section>
+      {play.finale && <div className="grid gap-2">
+        <button className="primary" onClick={() => go(play.finale?.voting ? "event" : "results")}>
+          {play.finale.voting ? "✉ " + t("voting") : "🏆 " + t("results")} →
+        </button>
+        {play.finale.album_open && <button onClick={() => go("album")}>{t("album")} →</button>}
+      </div>}
       {play.warnings.map((reason, i) => <p className="panel text-orange-900" key={i}>
         {t("warning")} · {t(reason)}
       </p>)}
@@ -151,11 +163,15 @@ export function Game({ data, action, roomId, view, go }: {
       <section className="grid gap-2">
         <h2>{t("day")} {today} · {t("activity")}</h2>
         <div className="grid grid-cols-2 gap-2">
-          <button onClick={() => go("notes")}>{t("notesTab")}
+          <button onClick={() => go("notes")}>
+            <span className="block text-2xl mb-1" aria-hidden="true">💌</span>
+            {t("notesTab")}
             <small>{t("inbox")} · {play.received_notes.filter(n => n.day === today).length}</small>
             <small>{t("sent")} · {play.sent_notes.filter(n => n.day === today).length}</small>
           </button>
-          <button onClick={() => go("missions")}>{t("missions")}
+          <button onClick={() => go("missions")}>
+            <span className="block text-2xl mb-1" aria-hidden="true">🚀</span>
+            {t("missions")}
             <small>{t("inbox")} · {play.received.filter(m => m.day === today).length}</small>
             <small>{t("assigned")} · {play.sent.filter(m => m.day === today).length}</small>
           </button>
@@ -184,17 +200,19 @@ export function Game({ data, action, roomId, view, go }: {
   </>;
 
   if (notes) {
-    const list = sent ? play.sent_notes : play.received_notes;
+    if (!sent) return <>{tabs}
+      <SurpriseJar notes={play.received_notes} roomId={roomId} memberId={data.me} action={action} />
+    </>;
+    const list = play.sent_notes;
     return <>
       {tabs}
-      {sent && recipient && day > 0 && (play.sent_note ? <p>{t("note_sent")}</p> :
+      {recipient && day > 0 && (play.sent_note ? <p>{t("note_sent")}</p> :
         <NoteForm day={day} action={action} />)}
       {!list.length && <p>{t("noNotes")}</p>}
       {list.map(n => <blockquote key={n.day}>
         <small>{t("day")} {n.day}</small>
-        {n.sweet && <span aria-label={t(n.sweet)} role="img" className="text-3xl">{sweets[n.sweet]}</span>}
+        {n.sweet && <span aria-label={t(n.sweet)} role="img" className="text-3xl">{gifts[n.sweet]}</span>}
         {n.body}
-        {!sent && <Report kind="note" target={String(n.day)} action={action} />}
       </blockquote>)}
     </>;
   }

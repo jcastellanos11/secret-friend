@@ -1,7 +1,8 @@
 from io import BytesIO
 from threading import BoundedSemaphore
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from PIL import Image, ImageOps
 
 MAX_UPLOAD = 5_000_000
@@ -24,3 +25,12 @@ def sanitize(raw: bytes) -> bytes:
             return output.getvalue()
     except (ValueError, OSError, SyntaxError, Image.DecompressionBombError, OverflowError):
         raise HTTPException(422, "invalid_photo") from None
+
+
+async def read_image(request: Request) -> bytes:
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > MAX_UPLOAD:
+            raise HTTPException(413, "invalid_photo")
+        raw.extend(chunk)
+    return await run_in_threadpool(sanitize, bytes(raw))

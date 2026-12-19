@@ -4,7 +4,9 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
-from .tables import assignments, evidence, missions, reports, score_events, settlements
+from .awards import standings
+from .tables import (assignments, evidence, finals, meeting_photos, missions, players, reports,
+                     score_events, settlements, votes)
 
 NOTE = ASSIGN = 1
 AUTO_RATING = 3
@@ -77,14 +79,61 @@ def advance(db, room, now):
     """Settle every elapsed local day once. Return zero outside the activity window."""
     if not room.drawn_at or now.astimezone(ZoneInfo(room.timezone)).date() < room.start_date:
         return 0
-    reveal = datetime.combine(room.start_date + timedelta(days=room.days - 1),
-                              room.reveal_time, ZoneInfo(room.timezone))
-    if now >= reveal.astimezone(timezone.utc) + timedelta(days=30):
-        db.execute(evidence.delete().where(evidence.c.mission_id.in_(
-            select(missions.c.id).where(missions.c.room_id == room.id))))
     last = db.scalar(select(func.max(settlements.c.day)).where(settlements.c.room_id == room.id)) or 0
     for day in range(last + 1, room.days + 1):
         if now < cutoff(room, day):
             return day
         settle_day(db, room, day, now)
+    if now >= reveal_time(room) and not finalized(db, room):
+        finalize(db, room, now)
+    if now >= expires(room):
+        db.execute(evidence.delete().where(evidence.c.mission_id.in_(
+            select(missions.c.id).where(missions.c.room_id == room.id))))
+        db.execute(meeting_photos.delete().where(meeting_photos.c.room_id == room.id))
     return 0
+
+
+def reveal_time(room):
+    date = room.start_date + timedelta(days=room.days - 1)
+    return datetime.combine(date, room.reveal_time, ZoneInfo(room.timezone)).astimezone(timezone.utc)
+
+
+def upload_until(room):
+    return datetime.combine(room.start_date + timedelta(days=room.days), time.min,
+                            ZoneInfo(room.timezone)).astimezone(timezone.utc)
+
+
+def expires(room):
+    return reveal_time(room) + timedelta(days=30)
+
+
+def active_ids(db, room):
+    return set(db.scalars(select(players.c.id).where(
+        players.c.room_id == room.id, players.c.expelled_at.is_(None))))
+
+
+def finalized(db, room):
+    return db.scalar(select(finals.c.room_id).where(finals.c.room_id == room.id)) is not None
+
+
+def finalize(db, room, now):
+    # The room lock serializes ballots, daily settlement and the unique final snapshot.
+    active = active_ids(db, room)
+    relationships = db.execute(select(assignments).where(assignments.c.room_id == room.id)).all()
+    pairs = {p.giver: p.recipient for p in relationships
+             if not p.suspended and p.giver in active and p.recipient in active}
+    ballots = db.execute(select(votes).where(
+        votes.c.room_id == room.id, votes.c.voter.in_(active))).all()
+    solvers = set()
+    for ballot in ballots:
+        if ballot.guess and pairs.get(ballot.guess) == ballot.voter:
+            solvers.add(ballot.voter)
+            bonus = 2 * room.days
+            score(db, room, ballot.voter, room.days, "solver", bonus, now)
+            score(db, room, ballot.guess, room.days, "discovered", -bonus, now)
+    scores = dict.fromkeys(active, 0)
+    scores.update(db.execute(select(score_events.c.player_id, func.sum(score_events.c.amount)).where(
+        score_events.c.room_id == room.id, score_events.c.player_id.in_(active)
+    ).group_by(score_events.c.player_id)).all())
+    results = standings(db, room, scores, relationships, pairs, ballots, solvers, MAX_COMPLETED)
+    db.execute(finals.insert().values(room_id=room.id, standings=results, settled_at=now))

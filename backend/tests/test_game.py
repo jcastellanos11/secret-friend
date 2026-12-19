@@ -338,3 +338,163 @@ def test_owner_withdrawal_at_final_cutoff(client, pair):
     assert client.get("/api/gallery/" + item["id"], headers=headers(host)).status_code == 404
     assert client.get("/api/evidence/" + mid, headers=headers(giver)).status_code == 404
     assert play(client, receiver)["received"][0]["rating"] == 3
+
+
+def test_private_editable_ballot_and_exact_reveal(client, pair, pool):
+    from app.tables import finals
+    giver, receiver, host = pair
+    g, r, h = [me(client, k)["me"] for k in pair]
+    at(6, 14)
+    assert play(client, receiver)["finale"] is None
+    assert post(client, receiver, "vote", guess=g).status_code == 409
+    at(6, 15)  # 18:00 in Istanbul
+    assert post(client, receiver, "vote", guess=r).status_code == 422
+    assert post(client, receiver, "vote", favorite=r).status_code == 422
+    assert post(client, receiver, "vote", guess="b" * 32).status_code == 422
+    assert post(client, receiver, "vote", guess=h).status_code == 204
+    assert post(client, receiver, "vote", guess=g, favorite=h).status_code == 204
+    assert post(client, giver, "vote", guess=None, favorite=None).status_code == 204
+    before = play(client, receiver)
+    assert before["finale"]["ballot"] == {"guess": g, "favorite": h}
+    assert before["score"] == 10 and before["finale"]["standings"] is None
+    assert play(client, host)["finale"]["ballot"] is None
+    assert play(client, host)["finale"]["standings"] is None
+    deadline = at(6, 17)
+    run(pool, deadline)
+    run(pool, deadline)
+    assert post(client, receiver, "vote", guess=h).status_code == 409
+    result = play(client, host)["finale"]
+    assert result["ballot"] is None and not result["voting"]
+    rows = result["standings"]
+    assert [p["rank"] for p in rows] == [1, 2, 2, 4]
+    assert [p["score"] for p in rows] == [20, 10, 10, 0]
+    by_id = {p["player"]: p for p in rows}
+    assert by_id[g]["recipient"] == r and "solver" in by_id[r]["awards"]
+    assert "golden" in by_id[r]["awards"] and "favorite" in by_id[h]["awards"]
+    assert "disguise" not in by_id[g]["awards"] and "busted" not in by_id[g]["awards"]
+    assert play(client, giver)["score"] == 0
+    with pool.connect() as db:
+        assert len(db.execute(select(finals)).all()) == 1
+        assert sorted(db.scalars(select(score_events.c.amount).where(
+            score_events.c.event.in_(["solver", "discovered"])))) == [-10, 10]
+
+
+def test_suspended_vote_and_expelled_voter(client, pair):
+    giver, receiver, host = pair
+    g, r, h = [me(client, k)["me"] for k in pair]
+    completed = offer(client, giver)
+    submit(client, receiver, completed)
+    assert post(client, giver, "rate", id=completed, rating=5).status_code == 204
+    mid = offer(client, giver)
+    assert post(client, receiver, "reports", kind="mission", ref=mid).status_code == 204
+    at(6, 15)
+    assert post(client, receiver, "vote", guess=g, favorite=g).status_code == 204
+    assert post(client, giver, "vote", favorite=h).status_code == 204
+    case, = play(client, host)["cases"]
+    assert post(client, host, "resolve", id=case["id"], action="expel", confirmed=True).status_code == 204
+    view = play(client, receiver)
+    assert not view["finale"]["can_guess"]
+    assert post(client, receiver, "vote", guess=h).status_code == 422
+    assert post(client, receiver, "vote", favorite=h).status_code == 204
+    at(6, 17)
+    rows = play(client, receiver)["finale"]["standings"]
+    assert len(rows) == 3 and all(g not in [p["recipient"], p["player"]] for p in rows)
+    innocent = next(p for p in rows if p["player"] == r)
+    assert innocent["score"] == view["score"] and innocent["completed"] == 1
+    assert not {"solver", "coolest", "creative", "brave"} & set(innocent["awards"])
+    assert next(p for p in rows if p["player"] == h)["favorites"] == 1
+
+
+def test_meeting_album_windows_permissions_and_retention(client, pair, pool):
+    from app.tables import meeting_photos
+    giver, receiver, host = pair
+    other = post(client, host, "rooms", **profile(1), settings=SETTINGS | {"start_date": "2030-01-05"}).json()
+    def upload():
+        return client.post("/api/meeting", headers=headers(receiver), content=jpeg())
+    at(6, 14)
+    mid = offer(client, giver)
+    submit(client, receiver, mid)
+    assert upload().status_code == 409
+    at(6, 15)
+    before = play(client, receiver)["score"]
+    assert client.post("/api/meeting", headers=headers(receiver), content=b"bad").status_code == 422
+    assert upload().status_code == 204
+    daily, photo = play(client, host)["gallery"]
+    assert daily["day"] == 5 and photo["day"] is None
+    path = "/api/gallery/" + photo["id"]
+    result = client.get(path, headers=headers(host))
+    assert result.status_code == 200 and b"private" not in result.content
+    assert client.get(path, headers=headers(host | other)).status_code == 404
+    assert post(client, host, "withdraw", id=photo["id"]).status_code == 404
+    assert post(client, giver, "reports", kind="photo", ref=photo["id"]).status_code == 204
+    assert client.get(path, headers=headers(host)).status_code == 404
+    case, = play(client, host)["cases"]
+    assert client.get("/api/reports/" + case["id"], headers=headers(host)).status_code == 200
+    assert post(client, host, "resolve", id=case["id"], action="remove").status_code == 204
+    assert client.get(path, headers=headers(host)).status_code == 404
+    at(6, 20)
+    assert upload().status_code == 204
+    new = play(client, receiver)["gallery"][-1]
+    assert post(client, receiver, "withdraw", id=new["id"]).status_code == 204
+    assert upload().status_code == 204
+    at(6, 21)
+    assert upload().status_code == 409
+    view = play(client, receiver)
+    assert view["score"] == before and not view["finale"]["can_upload"]
+    expiry = datetime(2030, 2, 5, 17, tzinfo=timezone.utc)
+    run(pool, expiry)
+    app.dependency_overrides[utc_now] = lambda: expiry
+    assert not play(client, host)["gallery"]
+    assert not play(client, receiver)["finale"]["album_open"]
+    assert client.get("/api/gallery/" + view["gallery"][-1]["id"], headers=headers(host)).status_code == 404
+    with pool.connect() as db:
+        assert not db.scalar(select(meeting_photos.c.id))
+
+
+def test_all_awards_from_play_and_shared_ties(client, pair, pool):
+    from app.tables import rooms
+    giver, receiver, host = pair
+    with pool.begin() as db:
+        db.execute(rooms.update().where(rooms.c.id == giver["room_id"]).values(teasing=True))
+    g, r, h = [me(client, k)["me"] for k in pair]
+    assert post(client, giver, "notes", day=1, body="Good morning").status_code == 204
+    assert decision(client, receiver, offer(client, giver), "reject").status_code == 204
+    submit(client, receiver, offer(client, giver))  # Fallback excluded from mean.
+    at(3)
+    mid = offer(client, giver)
+    submit(client, receiver, mid)
+    assert post(client, giver, "rate", id=mid, rating=5).status_code == 204
+    at(4)
+    assert decision(client, receiver, offer(client, giver), "accept").status_code == 204
+    at(5)
+    offer(client, giver)  # Unanswered, not an unfinished acceptance.
+    at(6, 15)
+    assert post(client, receiver, "vote", guess=g, favorite=h).status_code == 204
+    assert post(client, giver, "vote", favorite=r).status_code == 204
+    at(6, 17)
+    rows = play(client, host)["finale"]["standings"]
+    by_id = {p["player"]: p for p in rows}
+    assert by_id[r]["mean_rating"] == 5 and by_id[r]["completed"] == 2
+    assert by_id[r]["unfinished"] == 1 and by_id[g]["committed_days"] == 1
+    assert {"solver", "favorite", "brave", "creative", "coolest", "chicken",
+            "procrastinator", "disguise"} <= set(by_id[r]["awards"])
+    assert {"sweetest", "judge", "committed", "too_far", "busted"} <= set(by_id[g]["awards"])
+    assert {"lazy", "sleepy", "ghost", "favorite"} <= set(by_id[h]["awards"])
+    assert len({award for p in rows for award in p["awards"]}) == 17
+    assert all(("golden" in p["awards"]) == (p["rank"] == 1) for p in rows)
+
+
+def test_protected_awards_and_unanimous_teasing_suppression(client, pair, pool):
+    from app.tables import rooms
+    giver, receiver, host = pair
+    with pool.begin() as db:
+        db.execute(rooms.update().where(rooms.c.id == giver["room_id"]).values(teasing=True))
+    assert decision(client, receiver, offer(client, giver), "protect").status_code == 204
+    offer(client, host)
+    at(6, 17)
+    rows = play(client, host)["finale"]["standings"]
+    assert all(not {"ghost", "lazy", "chicken", "too_far", "procrastinator", "judge"} & set(row["awards"])
+               for row in rows)
+    assert all(row["declined"] == 0 for row in rows)
+    g = me(client, giver)["me"]
+    assert "sleepy" not in next(row for row in rows if row["player"] == g)["awards"]

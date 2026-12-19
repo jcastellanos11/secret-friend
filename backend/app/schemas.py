@@ -16,6 +16,7 @@ class Input(BaseModel):
 
 
 class Settings(Input):
+    teasing: bool = Field(False, strict=True)
     days: int = Field(ge=5, le=14, strict=True)
     capacity: int = Field(ge=4, le=20, strict=True)
     timezone: str = Field(max_length=100)
@@ -142,7 +143,12 @@ class Member(BaseModel):
     role: Literal["host", "player", "nominee", "moderator"]
 
 
-Sweet = Literal["donut", "candy", "chocolate", "coffee"]
+Sweet = Literal[
+    "donut", "chocolate", "cupcake", "cookie", "candy", "lollipop", "cake", "iceCream",
+    "coffee", "beer", "wine", "bubbleTea", "tea", "soda", "juice", "milk",
+    "pizza", "burger", "fries", "croissant", "taco", "popcorn", "strawberry", "orange",
+    "cigarette", "sunflower", "teddy", "letter", "clover", "heart", "star", "gift",
+]
 MissionId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 Prompt = dict[str, str]
 
@@ -208,12 +214,48 @@ class Case(BaseModel):
 
 class GalleryPhoto(BaseModel):
     id: str
-    day: int
+    day: int | None
     nickname: str
     avatar: str
 
 
+class Ballot(Input):
+    guess: MissionId | None = None
+    favorite: MissionId | None = None
+
+
+class Standing(BaseModel):
+    player: str
+    recipient: str | None
+    rank: int
+    score: int
+    notes: int = 0
+    assigned: int = 0
+    completed: int = 0
+    declined: int = 0
+    rejected_by_friend: int = 0
+    committed_days: int = 0
+    unfinished: int = 0
+    missed: int = 0
+    favorites: int = 0
+    mean_rating: float | None = None
+    awards: list[str] = Field(default_factory=list)
+
+
+class Finale(BaseModel):
+    reveal: datetime
+    upload_until: datetime
+    expires: datetime
+    voting: bool
+    can_guess: bool
+    can_upload: bool
+    album_open: bool
+    ballot: Ballot | None = None
+    standings: list[Standing] | None = None
+
+
 class Play(BaseModel):
+    finale: Finale | None
     gallery: list[GalleryPhoto]
     cases: list[Case] | None
     warnings: list[str]

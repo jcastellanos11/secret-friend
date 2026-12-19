@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: P0 complete. P1 awaits manual multiplayer verification. P2 and P3 implemented. PostgreSQL and browser acceptance remain pending. Deliver one vertical slice at a time. The original few-hour goal is a prototype target, not a guarantee for the expanded MVP. No phase may silently relax authorization, anonymity, deadline or privacy requirements.
+Status: P0 complete. P1 awaits manual multiplayer verification. P2 through P4 implemented. PostgreSQL and browser acceptance remain pending. Deliver one vertical slice at a time. The original few-hour goal is a prototype target, not a guarantee for the expanded MVP. No phase may silently relax authorization, anonymity, deadline or privacy requirements.
 
 ## P0 — Foundation (complete)
 
@@ -66,10 +66,26 @@ Keep the four game sections separate from the room profile. Show each participan
 
 The mobile bottom bar and desktop navigation are implemented in EN/ES/TR. The isolated backend suite passed 31 tests with two PostgreSQL skips. All 12 frontend tests, the production build and 21 static room view and language checks passed. Browser layout and interaction checks remain manual.
 
+## Surprise Jar
+
+- [x] Received notes use the supplied transparent jar with 14 responsive positions, a letter dialog, local opened days per room membership and a chronological alternative. Sent notes support 32 optional emoji gifts. The existing API and database column are reused.
+- [x] Production build and 12 frontend tests passed. Isolated gameplay tests passed 11 with one PostgreSQL-only skip. Static rendering checks passed for 0–14 gifts across EN/ES/TR and three membership contexts, including repeated gifts and non-overlapping positions.
+- [ ] On mobile and desktop, open repeated gifts by touch and keyboard, close with Escape, refresh to check read status and try the history and report controls.
+
 ## P4 — Final experience
-- [ ] Final voting window, guess/unknown and optional favorite vote, reveal transaction, leaderboard and 17 awards.
-- [ ] Optional meeting photo upload and chronological private album; 30-day expiry.
+
+Use the configured final-day activity cutoff for voting and meeting uploads. Freeze scores and awards at the scheduled reveal. Keep meeting uploads open until local midnight. Use the documented award thresholds, shared ranks and room setting for humorous awards (off for existing rooms, enabled by default and disclosed before joining in the new room UI). The original mission records did not distinguish unanswered from accepted expirations, so only recorded acceptances count for Procrastinator.
+
+- [x] Final voting window, guess/unknown and optional favorite vote, reveal transaction, leaderboard and 17 awards.
+- [x] Optional meeting photo upload and chronological private album; 30-day expiry.
+- [x] Isolated backend suite passed 36 tests with two PostgreSQL-only skips and one deprecation warning. Verified deadline boundaries, ballot edits and privacy, once-only scoring, all 17 award IDs, ties, suspension, meeting photo access and expiry. Alembic rendered the PostgreSQL upgrade SQL offline. All 12 frontend tests, 27 static EN/ES/TR view checks and the production build passed.
+- [ ] Apply revision `0006_finale`, run the PostgreSQL suite and finish [manual multiplayer verification](README.md#p4-verification).
 - Acceptance: no early voting/results; guesses private until reveal; correct guess applies ±2×days once; no guess/abstention no penalty; ties and award eligibility tested; meeting photo no points; expiration revokes access and cleans storage.
+
+## P4.1 — Home, awards and daily gallery
+
+- [x] Home hosts the daily gallery and the shortcut to the dedicated results view. Added award details, first-visit celebration, and photo enlargement.
+- [x] Production build, 12 frontend tests and static EN/ES/TR render checks passed. Interactive gallery and modal checks remain manual.
 
 ## P5 — Release verification
 - [ ] Complete and review 100–200 translated missions; replace seed with approved catalog (owner review required).

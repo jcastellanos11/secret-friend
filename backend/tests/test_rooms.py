@@ -69,6 +69,7 @@ def pool(original_pool):
         with Operations.context(MigrationContext.configure(db)):
             import_module("migrations.versions.0004_gameplay").upgrade()
             import_module("migrations.versions.0005_moderation").upgrade()
+            import_module("migrations.versions.0006_finale").upgrade()
     return original_pool
 
 

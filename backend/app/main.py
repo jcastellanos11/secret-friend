@@ -17,6 +17,7 @@ from .auth import engine, router as auth_router
 from .settle import run as settle_rooms
 from .rooms import router
 from .game import router as game_router
+from .finale import router as finale_router
 from .moderation import router as moderation_router
 
 WRITE_LIMIT = 60
@@ -46,6 +47,7 @@ app = FastAPI(lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(router)
 app.include_router(game_router)
+app.include_router(finale_router)
 app.include_router(moderation_router)
 attempts = Counter()
 window = 0

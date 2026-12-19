@@ -21,6 +21,7 @@ rooms = sa.Table(
     sa.Column("capacity", sa.Integer, nullable=False),
     sa.Column("timezone", sa.String(100), nullable=False),
     sa.Column("start_date", sa.Date, nullable=False),
+    sa.Column("teasing", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.Column("vote_time", sa.Time, nullable=False),
     sa.Column("reveal_time", sa.Time, nullable=False),
     sa.Column("minimum", sa.Numeric(12, 2)),
@@ -101,6 +102,7 @@ missions = sa.Table(
     sa.Column("status", sa.String(16), nullable=False),
     sa.Column("rating", sa.Integer),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("was_accepted", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.Column("submitted_at", sa.DateTime(timezone=True)),
     sa.Column("rated_at", sa.DateTime(timezone=True)),
     sa.ForeignKeyConstraint(["room_id", "giver"], ["assignments.room_id", "assignments.giver"]),
@@ -162,4 +164,33 @@ reports = sa.Table(
     sa.CheckConstraint("reporter <> subject AND reviewer <> subject AND reviewer <> reporter"),
     sa.CheckConstraint("kind IN ('photo','mission','note')"),
     sa.CheckConstraint("action IN ('dismiss','remove','warn','expel')"),
+)
+
+votes = sa.Table(
+    "votes", metadata,
+    sa.Column("room_id", sa.String(32), primary_key=True),
+    sa.Column("voter", sa.String(32), primary_key=True),
+    sa.Column("guess", sa.String(32)),
+    sa.Column("favorite", sa.String(32)),
+    sa.ForeignKeyConstraint(["room_id", "voter"], ["players.room_id", "players.id"]),
+    sa.ForeignKeyConstraint(["room_id", "guess"], ["players.room_id", "players.id"]),
+    sa.ForeignKeyConstraint(["room_id", "favorite"], ["players.room_id", "players.id"]),
+    sa.CheckConstraint("guess <> voter AND favorite <> voter"),
+)
+
+finals = sa.Table(
+    "finals", metadata,
+    sa.Column("room_id", sa.ForeignKey("rooms.id"), primary_key=True),
+    sa.Column("standings", sa.JSON, nullable=False),
+    sa.Column("settled_at", sa.DateTime(timezone=True), nullable=False),
+)
+
+meeting_photos = sa.Table(
+    "meeting_photos", metadata,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("room_id", sa.String(32), nullable=False),
+    sa.Column("uploader", sa.String(32), nullable=False),
+    sa.Column("jpeg", sa.LargeBinary, nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.ForeignKeyConstraint(["room_id", "uploader"], ["players.room_id", "players.id"]),
 )

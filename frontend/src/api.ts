@@ -18,19 +18,30 @@ export async function getHealth(): Promise<Health> {
 
 export type Settings = {
   days: number; capacity: number; timezone: string; start_date: string;
-  vote_time: string; reveal_time: string;
+  teasing: boolean; vote_time: string; reveal_time: string;
   minimum: string | null; maximum: string | null; currency: string | null;
 };
 type Player = { nickname: string; avatar: string };
-export type Sweet = "donut" | "candy" | "chocolate" | "coffee";
-type DailyNote = {day: number; body: string; sweet: Sweet | null};
+export type DailyNote = {day: number; body: string; sweet: import("./gifts").Sweet | null};
 type Prompt = Record<string, string>;
 export type Mission = {
   id: string; day: number; prompt: Prompt; rating: number | null;
   status: "offered" | "accepted" | "submitted" | "rated" | "auto_rated" | "rejected" | "protected" | "expired";
 };
+export type Standing = {
+  player: string; recipient: string | null; score: number; rank: number; awards: string[];
+  notes: number; assigned: number; completed: number; declined: number; rejected_by_friend: number;
+  committed_days: number; unfinished: number; missed: number; mean_rating: number | null; favorites: number;
+};
+export type Finale = {
+  reveal: string; upload_until: string; expires: string; voting: boolean;
+  can_guess: boolean; can_upload: boolean; album_open: boolean;
+  ballot: {guess: string | null; favorite: string | null} | null;
+  standings: Standing[] | null;
+};
 export type Play = {
-  gallery: (Player & {id: string; day: number})[];
+  finale: Finale | null;
+  gallery: (Player & {id: string; day: number | null})[];
   cases: {id: string; kind: "mission" | "note" | "photo"; content: Prompt; reason: string}[] | null;
   warnings: string[];
   hidden_photos: string[];

@@ -13,7 +13,8 @@ from starlette.concurrency import run_in_threadpool
 from . import schemas as s, scoring
 from .auth import authenticate, engine, room_session
 from .clock import utc_now
-from .photos import MAX_UPLOAD, sanitize
+from .photos import read_image
+from .finale import final_view
 from .tables import assignments, evidence, missions, notes, reports
 from .moderation import gallery, image, review, visible_photos
 
@@ -67,6 +68,7 @@ def play_view(db, room, me, now):
     available = bool(day) and not suspended(db, room, me.id) and scoring.can_offer(today)
     choices = options(sent) if available else {}
     return s.Play(
+        finale=final_view(db, room, me, now) if not day else None,
         gallery=gallery(db, room), cases=review(db, room, me), hidden_photos=sorted(hidden),
         warnings=list(db.scalars(select(reports.c.reason).where(
             reports.c.room_id == room.id, reports.c.subject == me.id, reports.c.action == "warn"))),
@@ -161,7 +163,8 @@ def decide(body: s.Decision, identity=Depends(room_session), now: datetime = Dep
             if rejected + 1 == scoring.MAX_REJECTED:
                 for player, role in [(me.id, "received"), (m.giver, "sent")]:
                     scoring.score(db, room, player, day, "triple:" + role, scoring.TRIPLE_DECLINE, now)
-        db.execute(missions.update().where(missions.c.id == m.id).values(status=state))
+        db.execute(missions.update().where(missions.c.id == m.id).values(
+            status=state, was_accepted=m.was_accepted or state == "accepted"))
 
 
 @router.post("/rate", status_code=204)
@@ -190,12 +193,7 @@ def check_upload(pool, identity, mid, now, jpeg=None):
 async def read_photo(mid: s.MissionId, request: Request, identity=Depends(room_session),
                  now: datetime = Depends(utc_now), pool: Engine = Depends(engine)):
     await run_in_threadpool(check_upload, pool, identity, mid, now)
-    raw = bytearray()
-    async for chunk in request.stream():
-        if len(raw) + len(chunk) > MAX_UPLOAD:
-            raise HTTPException(413, "invalid_photo")
-        raw.extend(chunk)
-    return await run_in_threadpool(sanitize, bytes(raw))
+    return await read_image(request)
 
 
 @router.post("/evidence/{mid}", status_code=204)

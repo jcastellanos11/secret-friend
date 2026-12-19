@@ -2,14 +2,14 @@
 
 A mobile-first multiplayer social game inspired by Colombian Amigo Secreto and its tradition of anonymous daily surprises (*endulzadas*). Players exchange kindness, challenge each other, protect their identities and create a shared memory album. It is not tied to Christmas or any holiday.
 
-**Status:** P0 complete. P3 daily galleries and moderation implemented. Local PostgreSQL and manual multiplayer acceptance pending. No deployment. The final product name is undecided.
+**Status:** P0 complete. P4 voting, reveal, awards and memory album implemented. Local PostgreSQL and manual multiplayer acceptance pending. No deployment. The final product name is undecided.
 
 ## MVP experience
 
 - Private rooms for 4–20 players, lasting 5–14 game days.
 - One global username and password, owner recovery codes and separate room nicknames and avatars.
 - Each participant is both a Secret Friend (giver) and a Cool Friend (recipient).
-- One optional anonymous note with an optional virtual sweet each day.
+- One optional anonymous note with an optional emoji gift each day.
 - Sequential missions, photo evidence, ratings, points and penalties.
 - Daily gallery identifying photo uploaders but not mission senders, descriptions or scores.
 - Final private guesses, favorite-friend voting, identity reveal, leaderboard and awards.
@@ -141,7 +141,9 @@ The owner previously verified 17 PostgreSQL tests for P1. For P1.2, isolated bac
 Use the [upgrade commands](#upgrade-existing-rooms) before restarting the API. Revision `0004_gameplay` adds notes, missions, private JPEG evidence, score events and day settlements. It has no automatic downgrade.
 
 - **Dashboard** shows progress, your score, your match and shortcuts for pending actions. Use **Refresh** to see other players' changes.
-- **Notes** has Received and Sent views. Send a daily anonymous note with an optional sweet from Sent. **Missions** has Received for accepting, declining or submitting evidence, and Assigned for creating missions and rating evidence.
+- **Notes → Received** fills the Surprise Jar from the bottom up. Choose any gift or use **Note history** in chronological order to open the letter, see its day or report it. Unopened gifts glow. Opened gifts stay in the jar. Only opened days are saved locally for this room membership, so another browser has its own read status.
+- **Notes → Sent** keeps your history and lets you send one anonymous note per day with an optional gift from Sweets, Drinks, Food or Other. Notes without a gift appear as 💌. Restart the API alongside the frontend for the expanded gift list. No new migration is needed.
+- **Missions** has Received for accepting, declining or submitting evidence, and Assigned for creating missions and rating evidence.
 - **Event** contains settings, gift budget, participants, invitations, the daily gallery and role-specific controls. Waiting rooms open here. Active rooms open on Dashboard.
 - Select the avatar in the header to view your room profile, change your avatar, edit wishes before the start, manage recovery codes or log out. Restart the API with the updated frontend for sent-note history and avatar changes. This navigation update requires no new migration.
 - The server uses the eight unreviewed development entries in `data/missions.example.json`. Catalog prompts are saved in all three languages and excluded from selection until the catalog is exhausted. Custom prompts and notes stay as written. Replace the seed with an approved catalog before release.
@@ -161,10 +163,10 @@ After the four-player check, send a note and mission, refresh the recipient, acc
 
 - Open **Daily gallery** and select a day. Use **Refresh** after a local cutoff or another player's action. Day groups follow the room's settlement calendar, including the final day's earlier cutoff. Stable random order and separate IDs keep timing and mission references out of gallery entries. Only the uploader's room nickname and avatar accompany the image.
 - The authenticated dashboard (`GET /api/me`) includes gallery entries, personal warnings and eligible review cases. Each gallery, pair or review image request checks membership and visibility again. Gallery and review images use `/api/gallery/{photo_id}` and `/api/reports/{case_id}`. A report immediately hides the content from ordinary views. Previously displayed images may remain on an open screen until refreshed. Image content can identify people.
-- **Received** offers an ordinary decline, a penalty-free safety cancellation and a separate safety report for open or safety-cancelled missions. Report a note in the inbox, or a photo from the evidence or gallery view. The optional reason is a category. A reported mission stays cancelled even after dismissal. Dismissal restores its assignment point once. A photo still under review at cutoff receives the normal fallback without a missed-rating penalty. Removing unrated evidence closes that submission without points. Existing ratings stay final.
+- **Received** offers an ordinary decline, a penalty-free safety cancellation and a separate safety report for open or safety-cancelled missions. Report a note in the inbox, or a photo from the evidence or gallery view. The optional reason is a category. A reported mission stays cancelled even after dismissal. Dismissal before reveal restores its assignment point once. A photo still under review at cutoff receives the normal fallback without a missed-rating penalty. Removing unrated evidence closes that submission without points. Existing ratings stay final.
 - **Safety reports** shows the host only eligible cases. The accepted secondary moderator handles host conflicts. If both are involved the content stays blocked without discretionary action. Review exposes the category and reported content with room nicknames masked in text. Dismiss, remove, warn or confirm expulsion. Warnings and expulsions also remove the content. The audit records the reviewer and time privately.
 - Expulsion revokes the current session. After signing in again, the account retains its other rooms. Both affected relationships stop without a redraw, inactivity penalties or recurring compensation. An innocent participant's pending submission receives the fallback rating.
-- Uploaders can delete their own photos from received missions. Deleting a stored JPEG removes the gallery reference in the same transaction. The existing periodic job and on-request checks purge remaining images 30 days after the room's scheduled reveal time. No final results or memory album are included.
+- Uploaders can delete their own photos from received missions. Deleting a stored JPEG removes the gallery reference in the same transaction. The existing periodic job and on-request checks purge remaining images 30 days after the room's scheduled reveal time.
 
 ### P3 verification
 
@@ -173,6 +175,34 @@ The isolated backend suite passed 31 tests with two PostgreSQL-only skips and on
 1. Run the upgrade and PostgreSQL tests above. Restart the app and use separate browser profiles with disposable images. Compare access before and after cutoff, including a different room. Confirm earlier days stay accessible in EN, ES and TR.
 2. Report a mission and check the safe replacement and personal scores. Report a photo, refresh other profiles and check that saved URLs fail. Test dismissal, removal, a warning and a conflict involving the host.
 3. Confirm expulsion in a test room. Verify session revocation, continued access to other rooms after login, unchanged unrelated assignments and no inactivity penalties for suspended roles.
+
+## P4 voting, reveal and memory album
+
+Stop the API and back up the local database before [upgrading](#upgrade-existing-rooms). Revision `0006_finale` adds private ballots, one final snapshot per room, meeting JPEGs, a room setting for humorous awards and mission acceptance tracking. No new packages are needed. From the repository root with PostgreSQL running, use
+
+```sh
+cd backend
+.venv/bin/alembic upgrade head
+TEST_POSTGRES=1 .venv/bin/python -m pytest -q
+```
+
+Restart the API and frontend. Previously drawn rooms already past reveal settle on the next scheduled pass or access. Missing ballots count as unknown and abstention. Expired images are purged. Previously expired missions have no reliable acceptance history, so they do not count for Procrastinator. Existing rooms keep humorous awards off. The new room form enables them by default, lets the host turn them off and discloses the setting before joining.
+
+- **Dashboard → Final vote** or **Event** opens the private ballot at the configured voting time on the last room-local day. Save or update choices until the scheduled reveal. A participant can skip either choice. Self-votes and votes for nonmembers are invalid. A suspended incoming match disables guessing. Favorite voting remains independent.
+- **The big reveal** shows the player's giver, eligible assignments and competition-ranked standings. Expand each player to see statistics. Correct guesses transfer two points per configured day from the actual giver to the guesser. Missing and incorrect guesses, favorites, awards and meeting photos change no scores. Only aggregate vote totals and earned recognition appear in results. Individual ballots stay private.
+- The existing periodic job and request catch-up settle daily activities first. Identity events and the final snapshot commit together once under the room lock. Later moderation can hide images and revoke access without reopening scores. Expelled members are omitted. Suspended roles do not compete in affected comparisons. The [17 award rules](docs/SCORING.md#awards) include shared ties, manual ratings only for Creative Soul and no comparative teasing award when everyone eligible ties.
+- **Memory album** reuses the room gallery with days in chronological order followed by **Final gathering**. Optional meeting photos are accepted from voting start until local midnight, including after reveal. They appear immediately with uploader nickname and avatar. The same size, format, metadata, reporting, removal and review protections apply. Use photos everyone agrees to share. Mission and meeting images expire 30 days after the scheduled reveal, independent of when settlement first ran.
+- The authenticated dashboard includes `play.finale` from voting start. `POST /api/vote` accepts the caller's guess and favorite. `POST /api/meeting` accepts one image per request. The browser requests updates at phase boundaries. Use **Refresh** after another player's changes or if a device was asleep.
+
+### Home, awards and daily gallery
+
+Home opens final results in a separate view and shows the latest published mission photos by default. Select a day or enlarge a photo. Award tiles explain eligibility and show winner statistics, with all player statistics available through **Detailed information**. The first results visit celebrates once per room membership in this browser and respects reduced motion. Event retains voting and moderation, and the Memory album includes gathering photos.
+
+### P4 verification
+
+The isolated backend suite passed 36 tests with two PostgreSQL-only skips and one Starlette/AnyIO deprecation warning. The PostgreSQL upgrade SQL rendered offline. All 12 frontend tests and the production build passed. A temporary static rendering check covered 27 combinations of language, phase and view.
+
+Live PostgreSQL and interactive acceptance remain pending. In separate profiles, edit a vote, leave another blank, check privacy before reveal, then verify ranks, assignment visibility and unchanged scores after refresh. Try a gathering upload before and after reveal, room isolation, reporting, withdrawal and the midnight cutoff. The injected-clock tests cover the 30-day purge without a public clock control.
 
 Production: build the frontend, deploy the API, apply migrations, configure private object storage, configure exact CORS origins and HTTPS, verify retention cleanup and run a multi-player smoke test. No real player data in development seeds.
 

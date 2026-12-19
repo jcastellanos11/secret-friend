@@ -9,7 +9,7 @@ from sqlalchemy import Engine, select
 from . import schemas as s, scoring
 from .auth import authenticate, engine, room_session
 from .clock import utc_now
-from .tables import accounts, assignments, evidence, missions, notes, players, reports, settlements
+from .tables import accounts, assignments, evidence, meeting_photos, missions, notes, players, reports, settlements
 
 router = APIRouter(prefix="/api")
 
@@ -28,11 +28,23 @@ def published(room):
                    players.c.expelled_at.is_(None), evidence.c.photo_id.is_not(None)))
 
 
+def meetings(room):
+    pending = select(reports.c.ref).where(
+        reports.c.room_id == room.id, reports.c.kind == "photo", reports.c.action.is_(None))
+    return select(meeting_photos.c.id, meeting_photos.c.uploader, players.c.nickname, players.c.avatar
+                  ).select_from(meeting_photos).join(players).where(
+        meeting_photos.c.room_id == room.id, players.c.expelled_at.is_(None),
+        meeting_photos.c.id.not_in(pending))
+
+
 def gallery(db, room):
     query = published(room).with_only_columns(
         evidence.c.photo_id.label("id"), missions.c.day, players.c.nickname, players.c.avatar
-    ).order_by(missions.c.day.desc(), evidence.c.photo_id)
-    return list(db.execute(query).mappings())
+    ).order_by(missions.c.day, evidence.c.photo_id)
+    photos = list(db.execute(query).mappings())
+    for p in db.execute(meetings(room).order_by(meeting_photos.c.id)):
+        photos.append(dict(id=p.id, day=None, nickname=p.nickname, avatar=p.avatar))
+    return photos
 
 
 def queue(db, room, me):
@@ -79,7 +91,11 @@ def gallery_photo(pid: s.MissionId, identity=Depends(room_session), pool: Engine
         room, _ = authenticate(db, identity)
         scoring.advance(db, room, now)
         mid = db.scalar(published(room).where(evidence.c.photo_id == pid))
-        data = db.scalar(select(evidence.c.jpeg).where(evidence.c.mission_id == mid))
+        if mid:
+            data = db.scalar(select(evidence.c.jpeg).where(evidence.c.mission_id == mid))
+        else:
+            data = db.scalar(meetings(room).with_only_columns(meeting_photos.c.jpeg).where(
+                meeting_photos.c.id == pid))
     return image(data)
 
 
@@ -91,6 +107,9 @@ def review_photo(rid: s.MissionId, identity=Depends(room_session), pool: Engine 
         scoring.advance(db, room, now)
         mid = next((c.ref for c in queue(db, room, me) if c.id == rid and c.kind == "photo"), None)
         data = db.scalar(select(evidence.c.jpeg).where(evidence.c.mission_id == mid))
+        if not data and mid:
+            data = db.scalar(select(meeting_photos.c.jpeg).where(
+                meeting_photos.c.room_id == room.id, meeting_photos.c.id == mid))
     return image(data)
 
 
@@ -98,6 +117,9 @@ def photo_target(db, room, me, ref):
     # A private mission reference is only usable by the giver.
     private = visible_photos(room).where(missions.c.giver == me.id, missions.c.id == ref)
     mid = db.scalar(private) or db.scalar(published(room).where(evidence.c.photo_id == ref))
+    if not mid:
+        return ref, db.scalar(meetings(room).with_only_columns(meeting_photos.c.uploader).where(
+            meeting_photos.c.id == ref))
     subject = db.scalar(select(assignments.c.recipient).join(missions).where(
         missions.c.room_id == room.id, missions.c.id == mid))
     return mid, subject
@@ -134,7 +156,10 @@ def report(body: s.Report, identity=Depends(room_session), pool: Engine = Depend
                    subject=subject, kind=body.kind, ref=ref, reason=body.reason, created_at=now))
 
 
-def remove_photo(db, mid):
+def remove_photo(db, room, mid):
+    if db.execute(meeting_photos.delete().where(
+            meeting_photos.c.room_id == room.id, meeting_photos.c.id == mid)).rowcount:
+        return
     db.execute(evidence.delete().where(evidence.c.mission_id == mid))
     # Unrated evidence can no longer be evaluated. Keep already earned ratings.
     db.execute(missions.update().where(missions.c.id == mid, missions.c.status == "submitted")
@@ -147,10 +172,14 @@ def withdraw(body: s.PhotoTarget, identity=Depends(room_session), pool: Engine =
     with pool.begin() as db:
         room, me = authenticate(db, identity)
         scoring.advance(db, room, now)
+        if db.execute(meeting_photos.delete().where(
+                meeting_photos.c.room_id == room.id, meeting_photos.c.id == body.id,
+                meeting_photos.c.uploader == me.id)).rowcount:
+            return
         if not db.scalar(select(missions.c.id).join(assignments).join(evidence).where(
                 missions.c.room_id == room.id, missions.c.id == body.id, assignments.c.recipient == me.id)):
             raise HTTPException(404, "not_found")
-        remove_photo(db, body.id)
+        remove_photo(db, room, body.id)
 
 
 def expel(db, room, subject, now):
@@ -186,10 +215,10 @@ def resolve(body: s.Resolution, identity=Depends(room_session), pool: Engine = D
             if not body.confirmed:
                 raise HTTPException(422, "invalid")
             expel(db, room, case.subject, now)
-        if case.kind == "mission" and body.action == "dismiss":
+        if case.kind == "mission" and body.action == "dismiss" and not scoring.finalized(db, room):
             day = db.scalar(select(missions.c.day).where(missions.c.id == case.ref))
             scoring.score(db, room, case.subject, day, "restore:" + case.ref, scoring.ASSIGN, now)
         if case.kind == "photo" and body.action != "dismiss":
-            remove_photo(db, case.ref)
+            remove_photo(db, room, case.ref)
         db.execute(reports.update().where(reports.c.id == case.id).values(
             reviewer=me.id, action=body.action, resolved_at=now))

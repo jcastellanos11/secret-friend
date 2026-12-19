@@ -1,11 +1,14 @@
+import { Dialog } from "./Dialog";
 import { useEffect, useState } from "react";
+import { localTime } from "./Finale";
 import i18next from "i18next";
 import { restoreSession, type Play } from "./api";
 
 const t = (key: string) => i18next.t(key);
 export type Action = (path: string, body?: object) => void;
 
-export function Photo({ id, roomId, auto, source = "evidence" }: {source?: string; id: string; roomId: string; auto: boolean}) {
+export function Photo({ id, roomId, auto, enlarge, source = "evidence" }: {source?: string; id: string; roomId: string; auto: boolean; enlarge?: boolean}) {
+  const [large, setLarge] = useState(false);
   const [show, setShow] = useState(auto);
   const [url, setUrl] = useState("");
   const [failed, setFailed] = useState(false);
@@ -33,6 +36,14 @@ export function Photo({ id, roomId, auto, source = "evidence" }: {source?: strin
   }, [id, roomId, show, source]);
   if (failed) return <p role="alert">{t("not_found")}</p>;
   if (!show) return <button onClick={() => setShow(true)}>{t("showPhoto")}</button>;
+  if (enlarge && url) return <>
+    <button className="gallery-thumb" aria-label={t("showPhoto")} aria-haspopup="dialog" onClick={() => setLarge(true)}>
+      <img src={url} alt={t("photo")} />
+    </button>
+    {large && <Dialog wide title={t("photo")} close={() => setLarge(false)}>
+      <img className="max-h-[65dvh] mx-auto object-contain" src={url} alt={t("photo")} />
+    </Dialog>}
+  </>;
   return url && <img className="max-h-96 rounded-xl object-contain" src={url} alt={t("photo")} />;
 }
 
@@ -58,11 +69,7 @@ export function Report({kind, target, action}: {
   </details>;
 }
 
-export function Safety({play, roomId, nickname, action}: {
-  play: Play; roomId: string; nickname: string; action: Action;
-}) {
-  const [day, setDay] = useState<number>();
-  const days = [...new Set(play.gallery.map(p => p.day))];
+export function Safety({play, roomId, action}: {play: Play; roomId: string; action: Action}) {
   return <>
     {play.cases && <details className="panel">
       <summary>{t("review")} · {play.cases.length}</summary>
@@ -83,19 +90,55 @@ export function Safety({play, roomId, nickname, action}: {
         </div>
       </article>)}
     </details>}
-    <details className="panel" onToggle={e => {if (!e.currentTarget.open) setDay(undefined);}}>
-      <summary>{t("gallery")} · {play.gallery.length}</summary>
-      {!days.length && <small>{t("galleryHelp")}</small>}
-      <div className="flex gap-2 flex-wrap">
-        {days.map(d => <button key={d} aria-pressed={day === d} onClick={() => setDay(d)}>
-          {t("day")} {d}
-        </button>)}
-      </div>
-      {play.gallery.filter(p => p.day === day).map(p => <figure className="panel" key={p.id}>
-        <figcaption className="font-semibold">{p.avatar} {p.nickname}</figcaption>
-        <Photo source="gallery" id={p.id} roomId={roomId} auto />
-        {p.nickname !== nickname && <Report kind="photo" target={p.id} action={action} />}
-      </figure>)}
-    </details>
+  </>;
+}
+
+export function Gallery({play, roomId, nickname, action, album, timezone}: {
+  play: Play; roomId: string; nickname: string; action: Action; album: boolean; timezone: string;
+}) {
+  const {finale} = play;
+  const gallery = album ? play.gallery : play.gallery.filter(photo => photo.day !== null);
+  const days = [...new Set(gallery.map(photo => photo.day))];
+  const [day, setDay] = useState<number | null>();
+  const latest = [...days].reverse().find(d => d !== null);
+  const selected = day !== undefined && days.includes(day) ? day : latest ?? days[0];
+  return <>
+    {finale && !finale.album_open ? <p>{t("albumExpired")}</p> :
+      <section className="panel">
+        <h2>{t(album ? "album" : "gallery")}</h2>
+        {finale && <small>{t("albumUntil")} · {localTime(finale.expires, timezone)} · {timezone}</small>}
+        {album && finale?.can_upload && <form onSubmit={e => {
+          e.preventDefault();
+          const photo = new FormData(e.currentTarget).get("photo");
+          if (photo instanceof File) {
+            action("meeting", photo);
+            setDay(null);
+            e.currentTarget.reset();
+          }
+        }}>
+          <label>{t("meeting")}
+            <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required />
+          </label>
+          <small>{t("meetingHelp")} {t("privacy")}</small>
+          <small>{t("until")} · {localTime(finale.upload_until, timezone)} · {timezone}</small>
+          <button className="primary">{t("addMeeting")}</button>
+        </form>}
+        {!days.length && <small>{t(finale ? "emptyAlbum" : "galleryHelp")}</small>}
+        <div className="gallery-days" role="group" aria-label={t("day")}>
+          {days.map(d => <button key={d ?? "meeting"} aria-pressed={selected === d} onClick={() => setDay(d)}>
+            {d === null ? t("meeting") : t("day") + " " + d}
+          </button>)}
+        </div>
+        <div className="gallery-grid">
+        {gallery.filter(p => p.day === selected).map(p => <figure className="panel" key={p.id}>
+          <figcaption className="font-semibold">{p.avatar} {p.nickname}</figcaption>
+          <Photo source="gallery" id={p.id} roomId={roomId} auto enlarge />
+          {p.nickname !== nickname ? <Report kind="photo" target={p.id} action={action} /> :
+            p.day === null && <button onClick={() => {
+              if (confirm(t("deleteMeeting"))) action("withdraw", {id: p.id});
+            }}>{t("withdraw")}</button>}
+        </figure>)}
+        </div>
+      </section>}
   </>;
 }
