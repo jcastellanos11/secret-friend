@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager, suppress
 import logging
+import os
 from collections import Counter
 from datetime import datetime
 from time import monotonic
@@ -9,6 +10,7 @@ from typing import Literal
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -94,3 +96,16 @@ class Health(BaseModel):
 @app.get("/health")
 def health(now: datetime = Depends(utc_now)) -> Health:
     return Health(status="ok", timestamp=now)
+
+
+# Keep CORS outside the rate limiter so preflight and error responses work.
+origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
+if origins:
+    if "*" in origins:
+        raise RuntimeError("CORS_ORIGINS must list exact frontend origins.")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type", "X-Room-Id"],
+    )

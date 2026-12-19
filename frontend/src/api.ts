@@ -1,7 +1,13 @@
+const apiOrigin = (import.meta.env?.VITE_API_ORIGIN ?? "").trim().replace(/\/+$/, "");
+
+export function apiUrl(path: string) {
+  return apiOrigin + path;
+}
+
 export type Health = { status: "ok"; timestamp: string };
 
 export async function getHealth(): Promise<Health> {
-  const response = await fetch("/health", {
+  const response = await fetch(apiUrl("/health"), {
     cache: "no-store",
     signal: AbortSignal.timeout(5000),
   });
@@ -71,7 +77,7 @@ export function destination(intent: Intent, ordinaryLogin: boolean, rooms: Accou
 }
 
 export async function request<T>(path: string, body?: object, token?: string, roomId?: string): Promise<T> {
-  const response = await fetch("/api/" + path, {
+  const response = await fetch(apiUrl("/api/" + path), {
     method: body ? "POST" : "GET",
     headers: {
       ...(token && { Authorization: "Bearer " + token }),

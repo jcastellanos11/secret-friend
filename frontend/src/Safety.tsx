@@ -2,7 +2,7 @@ import { Dialog } from "./Dialog";
 import { useEffect, useState } from "react";
 import { localTime } from "./Finale";
 import i18next from "i18next";
-import { restoreSession, type Play } from "./api";
+import { apiUrl, restoreSession, type Play } from "./api";
 
 const t = (key: string) => i18next.t(key);
 export type Action = (path: string, body?: object) => void;
@@ -17,7 +17,7 @@ export function Photo({ id, roomId, auto, enlarge, source = "evidence" }: {sourc
     const controller = new AbortController();
     let objectUrl: string | undefined;
     async function load() {
-      const response = await fetch("/api/" + source + "/" + id, {
+      const response = await fetch(apiUrl("/api/" + source + "/" + id), {
         headers: {Authorization: "Bearer " + restoreSession(), "X-Room-Id": roomId},
         cache: "no-store", signal: controller.signal,
       });

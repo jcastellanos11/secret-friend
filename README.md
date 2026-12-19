@@ -209,3 +209,5 @@ Production: build the frontend, deploy the API, apply migrations, configure priv
 ## Scope and success
 
 The target is a quickly deployable portfolio prototype, not a production-scale social network. The expanded photo/moderation requirements mean a fully tested MVP may take more than a few hours. First prioritize a playable vertical slice; do not claim completion until the acceptance checks pass.
+
+See [Production deployment](DEPLOYMENT.md) for hosting configuration and remaining launch gates.

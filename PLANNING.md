@@ -88,6 +88,8 @@ Use the configured final-day activity cutoff for voting and meeting uploads. Fre
 - [x] Production build, 12 frontend tests and static EN/ES/TR render checks passed. Interactive gallery and modal checks remain manual.
 
 ## P5 — Release verification
+
+Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a public API origin and Render allows exact frontend origins. Release still requires an approved catalog, private object storage integration, offline cleanup scheduling and hosted acceptance.
 - [ ] Complete and review 100–200 translated missions; replace seed with approved catalog (owner review required).
 - [ ] Complete localization, responsive checks, accessibility basics, error/loading states and essential integration tests.
 - [ ] Verify current hosting limits, cost, secrets, database/storage backups as appropriate, CORS, HTTPS, scheduled cleanup support; deploy only with user approval.
