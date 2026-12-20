@@ -5,7 +5,8 @@ from statistics import mean
 from sqlalchemy import select
 
 from .schemas import Standing
-from .tables import evidence, missions, notes, reports, score_events
+from .second_reviews import definitive_rating
+from .tables import evidence, missions, notes, reports, score_events, second_reviews
 
 
 def recognize(rows, senders, receivers, solvers, discovered, teasing, protected, incomplete_days):
@@ -65,7 +66,8 @@ def standings(db, room, scores, relationships, pairs, ballots, solvers, max_comp
             protected["notes"].add(giver)
         else:
             note_days[giver].add(day)
-    attempts = select(missions, evidence.c.mission_id).outerjoin(evidence).where(
+    attempts = (select(missions, evidence.c.mission_id, second_reviews.c.rating.label("review_rating"))
+                .outerjoin(evidence).outerjoin(second_reviews)).where(
         missions.c.room_id == room.id)
     for m in db.execute(attempts):
         giver = m.giver
@@ -91,7 +93,7 @@ def standings(db, room, scores, relationships, pairs, ballots, solvers, max_comp
         elif m.status in ("rated", "auto_rated"):
             r.completed += 1
             if m.status == "rated":
-                manual[recipient].append(m.rating)
+                manual[recipient].append(definitive_rating(m.rating, m.review_rating))
     for p, r in rows.items():
         r.notes = len(note_days[p])
         r.committed_days = len(note_days[p] & sent_days[p])

@@ -16,7 +16,8 @@ from .tables import assignments, notifications, players, rooms
 
 router = APIRouter(prefix="/api")
 Kind = Literal["note_received", "mission_assigned", "mission_completed", "mission_rated",
-               "mission_auto_rated", "mission_rejected", "final_reveal"]
+               "mission_auto_rated", "mission_rejected", "final_reveal",
+               "second_review_assigned", "second_review_resolved"]
 
 
 def notify(db, room_id, player_id, kind: Kind, event_key, now):

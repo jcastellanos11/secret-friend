@@ -45,7 +45,11 @@ export type Finale = {
   ballot: {guess: string | null; favorite: string | null} | null;
   standings: Standing[] | null;
 };
+export type SecondReviewResult = {status: "pending" | "completed" | "expired"; rating: number | null; definitive: number; deadline: string | null};
 export type Play = {
+  review_requests: Record<string, string>;
+  review_results: Record<string, SecondReviewResult>;
+  assigned_reviews: {id: string; deadline: string; prompt: Prompt}[];
   finale: Finale | null;
   gallery: (Player & {id: string; day: number | null})[];
   cases: {id: string; kind: "mission" | "note" | "photo"; content: Prompt; reason: string}[] | null;

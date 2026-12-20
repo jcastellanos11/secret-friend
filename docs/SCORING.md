@@ -9,6 +9,7 @@ All score events are authoritative on the server. Negative totals are allowed (p
 | Daily anonymous note sent | +1 | Confirmed |
 | Valid mission assigned | +1 | Confirmed base; see eligibility default |
 | Mission rated | +1…+5 | Confirmed |
+| Completed second review | Difference between original and definitive ratings | Definitive rating averages the two scores, rounding halves up. Original points remain in history. |
 | Submitted mission not rated by its deadline (recipient) | +3 | Confirmed |
 | Submitted mission not rated after a full evaluation window (sender) | −2 | Confirmed |
 | No mission assigned in eligible day | −3 | Proposed amount |
@@ -30,6 +31,8 @@ All score events are authoritative on the server. Negative totals are allowed (p
 - A player can send 3 completed missions and have 2 rejected attempts, for 5 ordinary attempts, before the completion limit closes. If every valid attempt earns +1, maximum regular daily score is 21 (1 note + 5 assignments + 15 received mission points). A rejection-free perfect day earns 19. Earlier 19-point maximum estimates assumed no extra rejected attempts. Protected cancellations can require separate adjustments; do not use a hardcoded daily maximum for score validation.
 - Guess bonus/penalty uses configured duration, not elapsed calendar days. Example: 5 days → ±10; 7 → ±14; 14 → ±28. Correct guess rewards guesser and penalizes their actual giver in one transaction. No bonus simply for remaining hidden. A suspended/expelled relationship is excluded from guess scoring.
 - Keep individual scores private until reveal; no live public leaderboard. Tied scores share rank (competition ranking default: 1, 1, 3).
+
+A second reviewer receives no points. Only completed reviews affect points or the manual-rating average used for awards. An expired or invalidated review leaves the original score unchanged.
 
 ## Example (7-day game)
 

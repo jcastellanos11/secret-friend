@@ -3,7 +3,7 @@ import { ScoreHistory } from "./ScoreHistory";
 import { DailyTasks } from "./DailyTasks";
 import { useEffect, useId, useState } from "react";
 import i18next from "i18next";
-import type { Dashboard, Mission, Play } from "./api";
+import type { Dashboard, Mission, Play, SecondReviewResult } from "./api";
 import { SurpriseJar } from "./SurpriseJar";
 import { gifts, giftGroups } from "./gifts";
 import { Photo, Report, type Action } from "./Safety";
@@ -68,7 +68,7 @@ function OfferForm({ play, action }: {play: Play; action: Action}) {
   </form>;
 }
 
-function MissionDeadline({deadline, sent, status}: {deadline: string; sent: boolean; status: Mission["status"]}) {
+function MissionDeadline({deadline, label}: {deadline: string; label: string}) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -79,20 +79,33 @@ function MissionDeadline({deadline, sent, status}: {deadline: string; sent: bool
     ? i18next.t("missionTimeRemaining", {hours: Math.floor(minutes / 60), minutes: minutes % 60})
     : t("missionDeadlineReached");
   return <small className="mission-countdown">
-    {t(status === "submitted" ? (sent ? "evaluationTime" : "waitingEvaluationTime")
-      : sent ? "waitingCompletionTime" : "completionTime")} · {remaining}
+    {t(label)} · {remaining}
   </small>;
 }
 
-function MissionCard({ m, sent, roomId, action, hidden }: {
-  hidden: boolean;
+function MissionCard({ m, sent, roomId, action, hidden, canReview, review }: {
+  hidden: boolean; canReview?: boolean; review?: SecondReviewResult;
   m: Mission; sent: boolean; roomId: string; action: Action;
 }) {
   const {id, status} = m;
   const respond = (decision: string) => action("decision", {id, decision}, `decision:${id}:${decision}`);
   return <article className="panel mission" data-status={status}>
     <small className="mission-status">{t("day")} {m.day} · {t(status)} {m.rating && "★ " + m.rating + "/5"}</small>
-    {m.deadline && !hidden && <MissionDeadline deadline={m.deadline} sent={sent} status={status} />}
+    {m.deadline && !hidden && <MissionDeadline deadline={m.deadline} label={status === "submitted"
+      ? (sent ? "evaluationTime" : "waitingEvaluationTime")
+      : sent ? "waitingCompletionTime" : "completionTime"} />}
+    {review && <div className="second-review-summary">
+      <strong>{t("secondReviews")} · {t("secondReviewStatus_" + review.status)}</strong>
+      {review.deadline && <MissionDeadline deadline={review.deadline} label="waitingReviewTime" />}
+      {review.status === "completed" && <dl>
+        <div><dt>{t("secondReviewOriginal")}</dt><dd>{m.rating}/5</dd></div>
+        <div><dt>{t("secondReviewAnonymousRating")}</dt><dd>{review.rating}/5</dd></div>
+        <div><dt>{t("secondReviewDefinitive")}</dt><dd>{review.definitive}/5</dd></div>
+      </dl>}
+    </div>}
+    {canReview && <LoadingButton actionKey={"second-review:" + id} onClick={() => {
+      if (confirm(t("secondReviewConfirm"))) action("second-reviews/request", {id}, "second-review:" + id);
+    }}>{t("secondReviewRequest")}</LoadingButton>}
     {status !== "protected" && <strong className="whitespace-pre-wrap">{text(m.prompt)}</strong>}
     {!sent && status === "offered" &&
       <LoadingButton actionKey={`decision:${id}:accept`} className="primary" onClick={() => respond("accept")}>{t("take")}</LoadingButton>}
@@ -129,7 +142,7 @@ function MissionCard({ m, sent, roomId, action, hidden }: {
   </article>;
 }
 
-export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "event" | "album" | "results" | "profile";
+export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "secondReviews" | "event" | "album" | "results" | "profile";
 
 function PrivateRecipient({recipient, compact}: {
   recipient: NonNullable<Dashboard["recipient"]>; compact: boolean;
@@ -236,14 +249,18 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
 
   const notes = view === "notes" || view === "sent";
   const sent = view === "sent" || view === "assigned";
+  const reviewing = view === "secondReviews";
   const heading = t(notes ? "notes" : "missions");
   const tabs = <>
     <h1>{heading}</h1>
-    <div role="group" aria-label={heading} className="grid grid-cols-2 gap-2">
-      <button aria-pressed={!sent} onClick={() => go(notes ? "notes" : "missions")}>{t("inbox")}</button>
+    <div role="group" aria-label={heading} className={notes ? "grid grid-cols-2 gap-2" : "grid grid-cols-3 gap-2"}>
+      <button aria-pressed={!sent && !reviewing} onClick={() => go(notes ? "notes" : "missions")}>{t("inbox")}</button>
       <button aria-pressed={sent} onClick={() => go(notes ? "sent" : "assigned")}>
         {t(notes ? "sent" : "assigned")}{!notes && rate && " ★"}
       </button>
+      {!notes && <button className="second-review-tab" aria-pressed={reviewing} onClick={() => go("secondReviews")}>
+        {t("secondReviews")}{!!play.assigned_reviews?.length && " · " + play.assigned_reviews.length}
+      </button>}
     </div>
     {sent && match}
   </>;
@@ -267,11 +284,37 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
     </>;
   }
 
+  if (reviewing) return <>
+    {tabs}
+    <section className="panel second-review-section">
+      <h2>{t("secondReviews")}</h2>
+      {!play.assigned_reviews?.length && <p>{t("secondReviewEmpty")}</p>}
+      {play.assigned_reviews?.map(review => <article key={review.id} className="panel">
+        <strong>{t("secondReviewSystem")}</strong>
+        <MissionDeadline deadline={review.deadline} label="evaluationTime" />
+        <p className="whitespace-pre-wrap">{text(review.prompt)}</p>
+        <Photo source="second-reviews" id={review.id} roomId={roomId} auto enlarge />
+        <fieldset>
+          <legend>{t("secondReviewSubmit")}</legend>
+          <div className="grid grid-cols-5 gap-1">{[1, 2, 3, 4, 5].map(rating =>
+            <LoadingButton className="px-1" key={rating} actionKey={`second-review-eval:${review.id}:${rating}`}
+              onClick={() => {
+                if (confirm("★ " + rating + "/5 · " + t("rateConfirm"))) {
+                  action("second-reviews/evaluate", {id: review.id, rating}, `second-review-eval:${review.id}:${rating}`);
+                }
+              }}>{rating} ★</LoadingButton>)}</div>
+        </fieldset>
+      </article>)}
+    </section>
+  </>;
+
   const list = sent ? play.sent : play.received;
   const current = list.filter(m => m.day === day || (day > 0 && m.deadline));
   const past = list.filter(m => m.day !== day && !(day > 0 && m.deadline));
   const cards = (items: Mission[]) => items.map(m =>
-    <MissionCard hidden={play.hidden_photos.includes(m.id)} key={m.id} m={m} sent={sent} action={action} roomId={roomId} />);
+    <MissionCard hidden={play.hidden_photos.includes(m.id)}
+      canReview={!sent && Boolean(play.review_requests?.[m.id])}
+      review={!sent ? play.review_results?.[m.id] : undefined} key={m.id} m={m} sent={sent} action={action} roomId={roomId} />);
   return <>
     {tabs}
     {sent && recipient && day > 0 && (play.next_attempt ?

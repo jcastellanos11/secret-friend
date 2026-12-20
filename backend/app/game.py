@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from datetime import datetime
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 from uuid import uuid4
@@ -17,7 +18,8 @@ from .clock import utc_now
 from .photos import read_image
 from .notifications import notify, notify_recipient
 from .finale import final_view
-from .tables import assignments, evidence, missions, notes, reports
+from .second_reviews import REVIEW_WINDOW, definitive_rating, review_rows, reviewable_missions
+from .tables import accounts, assignments, evidence, missions, notes, players, reports, second_reviews
 from .moderation import gallery, image, review, visible_photos
 
 router = APIRouter(prefix="/api")
@@ -76,6 +78,35 @@ def note_history(db, room, giver):
     return list(rows.mappings())
 
 
+def second_review_view(db, room, me, inbox, day, now):
+    received = {m.id: m for m in inbox}
+    rows = db.execute(select(second_reviews.c.mission_id, second_reviews.c.status, second_reviews.c.rating, second_reviews.c.deadline)
+                      .where(second_reviews.c.mission_id.in_(received))).all()
+    results = {r.mission_id: s.SecondReviewResult(
+        status=r.status, rating=r.rating, definitive=definitive_rating(received[r.mission_id].rating, r.rating),
+        deadline=scoring.utc(r.deadline) if r.status == "pending" else None)
+        for r in rows}
+    requests = {}
+    pending = []
+    if day:
+        available = set(db.scalars(reviewable_missions(room.id).where(missions.c.id.in_(received))))
+        cutoff = scoring.cutoff(room, room.days)
+        requests = {m.id: min(cutoff, scoring.utc(m.rated_at) + REVIEW_WINDOW) for m in inbox
+                    if m.id in available and m.id not in results and m.rated_at
+                    and now < scoring.utc(m.rated_at) + REVIEW_WINDOW}
+        assigned = db.execute(review_rows(room.id).where(second_reviews.c.reviewer == me.id)
+                             .order_by(second_reviews.c.deadline)).all()
+        if assigned:
+            names = {name for row in db.execute(select(players.c.nickname, accounts.c.username)
+                    .select_from(players.join(accounts)).where(players.c.room_id == room.id)) for name in row}
+            # Mask explicit mentions of room nicknames or usernames in custom prompts.
+            pattern = re.compile("|".join(map(re.escape, sorted(names, key=len, reverse=True))), re.I)
+            pending = [s.AnonymousReview(id=r.id, deadline=scoring.utc(r.deadline),
+                       prompt={key: pattern.sub("•••", text) if key == "custom" else text
+                               for key, text in r.prompt.items()}) for r in assigned]
+    return dict(review_requests=requests, review_results=results, assigned_reviews=pending)
+
+
 def play_view(db, room, me, now):
     day = scoring.advance(db, room, now)
     incoming = db.scalar(select(assignments.c.giver).where(
@@ -88,8 +119,9 @@ def play_view(db, room, me, now):
     available = bool(day) and not suspended(db, room, me.id) and scoring.can_offer(room, day, sent, today)
     choices = options(sent) if available else {}
     return s.Play(
+        **second_review_view(db, room, me, inbox, day, now),
         finale=final_view(db, room, me, now) if not day else None,
-        gallery=gallery(db, room), cases=review(db, room, me), hidden_photos=sorted(hidden),
+        gallery=gallery(db, room, me, now), cases=review(db, room, me), hidden_photos=sorted(hidden),
         warnings=list(db.scalars(select(reports.c.reason).where(
             reports.c.room_id == room.id, reports.c.subject == me.id, reports.c.action == "warn"))),
         day=day, cutoff=scoring.cutoff(room, day or room.days),

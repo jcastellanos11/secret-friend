@@ -148,7 +148,7 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
   const self = members.find(p => p.id === data.me)!;
   const lobby = state === "lobby";
   const ready = members.length >= 4 && members.some(p => p.role === "moderator");
-  const active = view === "album" || view === "results" ? "dashboard" : view === "sent" ? "notes" : view === "assigned" ? "missions" : view;
+  const active = view === "album" || view === "results" ? "dashboard" : view === "sent" ? "notes" : (view === "assigned" || view === "secondReviews") ? "missions" : view;
   return <>
     {view === "notes" && play && <Confetti />}
     <nav className="game-nav" aria-label={t("gameNav")}>

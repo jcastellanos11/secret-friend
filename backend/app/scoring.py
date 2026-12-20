@@ -6,6 +6,7 @@ from sqlalchemy import func, or_, select
 
 from .awards import standings
 from .notifications import notify
+from .second_reviews import settle_reviews
 from .tables import (assignments, evidence, finals, meeting_photos, missions, players, reports,
                      score_events, settlements, votes)
 
@@ -120,6 +121,7 @@ def advance(db, room, now):
     if not room.drawn_at or now < day_start(room, 1):
         return 0
     settle_missions(db, room, now)
+    settle_reviews(db, room, now)
     last = db.scalar(select(func.max(settlements.c.day)).where(settlements.c.room_id == room.id)) or 0
     for day in range(last + 1, room.days + 1):
         if now < cutoff(room, day):

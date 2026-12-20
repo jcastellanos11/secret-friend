@@ -683,3 +683,108 @@ def test_carried_rejection_counts_on_decision_day(client, pair, pool):
         rows = db.execute(select(score_events.c.day, score_events.c.amount).where(
             score_events.c.event.startswith("triple:"))).all()
     assert rows == [(2, -5), (2, -5)]
+
+
+@pytest.mark.parametrize(("original", "second", "definitive"), [(2, 3, 3), (5, 2, 4), (3, 2, 3)])
+def test_second_review_anonymity_rounding_and_score(client, pair, pool, monkeypatch, original, second, definitive):
+    giver, recipient, reviewer = pair
+    reviewer_id = me(client, reviewer)["me"]
+    monkeypatch.setattr("app.review_routes.choice", lambda candidates: (
+        reviewer_id if reviewer_id in candidates else pytest.fail("reviewer missing")))
+    nickname = me(client, giver)["recipient"]["nickname"]
+    mid = offer(client, giver, custom=f"{nickname}: Find a leaf")
+    submit(client, recipient, mid)
+    assert post(client, giver, "rate", id=mid, rating=original).status_code == 204
+    assert post(client, giver, "second-reviews/request", id=mid).status_code == 404
+    assert mid in play(client, recipient)["review_requests"]
+    assert post(client, recipient, "second-reviews/request", id=mid).status_code == 204
+    assert post(client, recipient, "second-reviews/request", id=mid).status_code == 409
+    assert play(client, recipient)["review_results"][mid]["status"] == "pending"
+    review, = play(client, reviewer)["assigned_reviews"]
+    assert set(review) == {"id", "prompt", "deadline"}
+    assert mid not in str(review) and nickname not in str(review)
+    assert review["prompt"] == {"custom": "•••: Find a leaf"}
+    assert play(client, giver)["next_attempt"] == 2
+    path = "/api/second-reviews/" + review["id"]
+    assert client.get(path, headers=headers(reviewer)).status_code == 200
+    assert client.get(path, headers=headers(giver)).status_code == 404
+    assert client.get("/api/evidence/" + mid, headers=headers(reviewer)).status_code == 404
+    assert post(client, recipient, "second-reviews/evaluate", id=review["id"], rating=second).status_code == 404
+
+    before = play(client, reviewer)["score"]
+    assert post(client, reviewer, "second-reviews/evaluate", id=review["id"], rating=second).status_code == 204
+    assert post(client, reviewer, "second-reviews/evaluate", id=review["id"], rating=second).status_code == 404
+    assert client.get(path, headers=headers(reviewer)).status_code == 404
+    assert play(client, reviewer)["score"] == before
+    recipient_play = play(client, recipient)
+    assert recipient_play["received"][0]["rating"] == original
+    assert recipient_play["review_results"][mid] == {
+        "status": "completed", "rating": second, "definitive": definitive, "deadline": None,
+    }
+    audit = client.get("/api/score-history", headers=headers(recipient)).json()
+    assert [r["amount"] for r in audit["entries"] if r["action"] == "second_review"] == (
+        [definitive - original] if definitive != original else [])
+    notifications = lambda key: client.get("/api/notifications", headers=headers(key)).json()["items"]
+    assert sum(item["kind"] == "second_review_assigned" for item in notifications(reviewer)) == 1
+    assert sum(item["kind"] == "second_review_resolved" for item in notifications(recipient)) == 1
+    at(2, 21)
+    assert not play(client, reviewer)["gallery"]
+    assert play(client, recipient)["gallery"]
+    at(6, 17)
+    standings = play(client, recipient)["finale"]["standings"]
+    player_id = me(client, recipient)["me"]
+    assert next(row for row in standings if row["player"] == player_id)["mean_rating"] == definitive
+
+
+@pytest.mark.parametrize("reason", ["window", "final", "report", "withdraw"])
+def test_second_review_invalidation(client, pair, pool, monkeypatch, reason):
+    giver, recipient, reviewer = pair
+    reviewer_id = me(client, reviewer)["me"]
+    monkeypatch.setattr("app.review_routes.choice", lambda candidates: reviewer_id)
+    if reason == "final":
+        at(6, 14)
+    mid = offer(client, giver)
+    submit(client, recipient, mid)
+    assert post(client, giver, "rate", id=mid, rating=4).status_code == 204
+    assert post(client, recipient, "second-reviews/request", id=mid).status_code == 204
+    review, = play(client, reviewer)["assigned_reviews"]
+    if reason == "window":
+        run(pool, at(2, 12))
+    elif reason == "final":
+        run(pool, at(6, 15))
+    elif reason == "report":
+        assert post(client, giver, "reports", kind="photo", ref=mid).status_code == 204
+    else:
+        assert post(client, recipient, "withdraw", id=mid).status_code == 204
+    assert client.get("/api/second-reviews/" + review["id"], headers=headers(reviewer)).status_code == 404
+    assert post(client, reviewer, "second-reviews/evaluate", id=review["id"], rating=5).status_code in (404, 409)
+    assert play(client, recipient)["review_results"][mid] == {
+        "status": "expired", "rating": None, "definitive": 4, "deadline": None,
+    }
+    with pool.connect() as db:
+        assert not db.scalar(select(score_events.c.event).where(score_events.c.event.startswith("second_review:")))
+
+
+def test_second_review_request_window_and_no_candidate(client, pair, monkeypatch):
+    giver, recipient, reviewer = pair
+    participants = {me(client, key)["me"] for key in (giver, recipient)}
+    mid = offer(client, giver)
+    submit(client, recipient, mid)
+    assert post(client, giver, "rate", id=mid, rating=3).status_code == 204
+    monkeypatch.setattr("app.scoring.active_ids", lambda *_: participants)
+    assert post(client, recipient, "second-reviews/request", id=mid).json() == {"detail": "secondReviewNoReviewer"}
+    at(2, 12)
+    assert post(client, recipient, "second-reviews/request", id=mid).json() == {"detail": "secondReviewUnavailable"}
+    assert not play(client, reviewer)["assigned_reviews"]
+
+
+def test_second_review_photo_hidden_from_gallery_during_request_window(client, pair):
+    giver, recipient, reviewer = pair
+    at(2, 20)
+    mid = offer(client, giver)
+    submit(client, recipient, mid)
+    assert post(client, giver, "rate", id=mid, rating=4).status_code == 204
+    at(2, 21)
+    assert not play(client, reviewer)["gallery"]
+    at(3, 8)
+    assert play(client, reviewer)["gallery"]

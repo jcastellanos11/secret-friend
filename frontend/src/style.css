@@ -408,3 +408,9 @@ main > .loading-slow {
 }
 .score-audit-select select { display: block; width: 100%; padding: .65rem; margin: .35rem 0; background: #e7f2ec; border-radius: .7rem; }
 .mission-countdown { color: inherit; font-variant-numeric: tabular-nums; }
+
+.second-review-tab, .second-review-section, .second-review-summary { background: #f2eafe; color: #6942a1; }
+.card .second-review-tab[aria-pressed="true"] { background: #6942a1; color: white; }
+.second-review-section article { background: #fff; }
+.second-review-summary { padding: .65rem; border-radius: .75rem; }
+.second-review-summary dl { padding: .35rem 0 0; background: transparent; }

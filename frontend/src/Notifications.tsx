@@ -11,6 +11,8 @@ const events = {
   mission_rated: ["⭐", "missions"],
   mission_auto_rated: ["⭐", "missions"],
   mission_rejected: ["↩", "assigned"],
+  second_review_assigned: ["⚖️", "secondReviews"],
+  second_review_resolved: ["⚖️", "missions"],
   final_reveal: ["🏆", "results"],
 } as const satisfies Record<string, readonly [string, View]>;
 

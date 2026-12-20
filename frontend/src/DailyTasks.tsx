@@ -24,7 +24,8 @@ export function DailyTasks({play, hasRecipient, go}: {
   const completed = receivedToday.some(mission => mission.status === "rated" || mission.status === "auto_rated");
   const rated = sentToday.some(mission => mission.status === "rated");
   const canNote = hasRecipient && !play.sent_note;
-  const pending = Number(canNote) + Number(canAssign) + completing + evaluating;
+  const reviews = play.assigned_reviews?.length ?? 0;
+  const pending = Number(canNote) + Number(canAssign) + completing + evaluating + reviews;
 
   const assignStatus = !hasRecipient ? "taskUnavailable"
     : waiting ? waiting.status === "submitted" && play.hidden_photos.includes(waiting.id)
@@ -41,6 +42,8 @@ export function DailyTasks({play, hasRecipient, go}: {
       detail: i18next.t("taskCompletionCount", {count: completing})},
     {key: "taskEvaluate", view: "assigned", state: evaluating ? "pending" : rated ? "done" : "waiting",
       detail: i18next.t("taskEvaluationCount", {count: evaluating})},
+    ...(reviews ? [{key: "secondReviews", view: "secondReviews", state: "pending",
+      detail: i18next.t("secondReviewPendingCount", {count: reviews})} as const] : []),
   ] as const;
 
   return <section className="daily-tasks">

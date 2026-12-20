@@ -188,6 +188,19 @@ class Rating(Input):
     rating: int = Field(strict=True, ge=1, le=5)
 
 
+class SecondReviewResult(BaseModel):
+    status: Literal["pending", "completed", "expired"]
+    rating: int | None
+    definitive: int
+    deadline: datetime | None = None
+
+
+class AnonymousReview(BaseModel):
+    id: str
+    deadline: datetime
+    prompt: Prompt
+
+
 class Mission(BaseModel):
     deadline: datetime | None = None
     id: str
@@ -264,6 +277,9 @@ class Finale(BaseModel):
 
 
 class Play(BaseModel):
+    review_requests: dict[str, datetime]
+    review_results: dict[str, SecondReviewResult]
+    assigned_reviews: list[AnonymousReview]
     finale: Finale | None
     gallery: list[GalleryPhoto]
     cases: list[Case] | None

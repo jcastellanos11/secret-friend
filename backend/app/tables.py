@@ -210,3 +210,20 @@ notifications = sa.Table(
     sa.UniqueConstraint("room_id", "player_id", "kind", "event_key", name="notification_event"),
 )
 sa.Index("notification_inbox", notifications.c.player_id, notifications.c.created_at)
+
+
+second_reviews = sa.Table(
+    "second_reviews", metadata,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("room_id", sa.String(32), nullable=False),
+    sa.Column("mission_id", sa.ForeignKey("missions.id"), nullable=False, unique=True),
+    sa.Column("reviewer", sa.String(32), nullable=False),
+    sa.Column("deadline", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("rating", sa.Integer),
+    sa.ForeignKeyConstraint(["room_id", "reviewer"], ["players.room_id", "players.id"]),
+    sa.CheckConstraint("status IN ('pending', 'completed', 'expired')"),
+    sa.CheckConstraint("rating BETWEEN 1 AND 5"),
+    sa.CheckConstraint("(rating IS NOT NULL) = (status = 'completed')"),
+)
+sa.Index("second_reviews_room_status", second_reviews.c.room_id, second_reviews.c.status)

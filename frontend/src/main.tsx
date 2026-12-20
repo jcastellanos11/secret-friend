@@ -200,7 +200,12 @@ function App() {
       final.can_upload ? final.upload_until : final.album_open ? final.expires : null;
     if (!boundary) return;
     const deadlines = [...play.sent, ...play.received].flatMap(m => m.deadline ? [Date.parse(m.deadline)] : []);
-    const delay = Math.min(Date.parse(boundary), ...deadlines) - Date.now();
+    const reviewDeadlines = [
+      ...Object.values(play.review_requests ?? {}),
+      ...(play.assigned_reviews ?? []).map(review => review.deadline),
+      ...Object.values(play.review_results ?? {}).flatMap(review => review.deadline ? [review.deadline] : []),
+    ].map(Date.parse);
+    const delay = Math.min(Date.parse(boundary), ...deadlines, ...reviewDeadlines) - Date.now();
     if (delay <= 0) return;
     const timer = window.setTimeout(() => action("me"), Math.min(delay + 500, 2_147_483_647));
     return () => window.clearTimeout(timer);

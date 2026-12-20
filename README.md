@@ -236,4 +236,12 @@ PGSERVICE=secret-friend-prod psql -X -v ON_ERROR_STOP=1 -f ops/sql/apply-8XE4T7-
 PGSERVICE=secret-friend-prod psql -X -v ON_ERROR_STOP=1 -f ops/sql/verify-8XE4T7-rating-correction.sql
 ```
 
+## Second Reviews
+
+In Received Missions, a manual rating can be sent for one anonymous second review within 12 hours. The randomly selected reviewer finds the prompt and photo in the purple **Second Reviews** tab. Both windows close by the final activity cutoff. The definitive rating is the average of the two ratings, with half points rounded up. Score history shows any difference as a separate adjustment. Creative Soul uses the definitive manual rating. Reviewers earn no points.
+
+The gallery delays attribution while a photo is reviewable or under review. The selected reviewer does not see its attributed gallery copy. Existing photos can still reveal identities through their content or if someone viewed them before the upgrade. Safety reports, withdrawals, suspension and expulsion revoke pending review access and preserve the original rating.
+
+Revision `0009_second_reviews` adds the review table. Apply it before releasing the updated backend.
+
 See [Production deployment](DEPLOYMENT.md) for hosting configuration and remaining launch gates.
