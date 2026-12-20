@@ -1,3 +1,4 @@
+import { Confetti } from "./Confetti";
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog } from "./Dialog";
 import i18next from "i18next";
@@ -119,12 +120,7 @@ export function FinalePanel({finale, data, action, roomId}: {
       <strong className="text-xl">{name(giver?.player ?? null)}</strong>
     </div>
     <h2>{t("leaderboard")}</h2>
-    {celebrate && <div className="confetti" aria-hidden="true" onAnimationEnd={e => { if (e.target === e.currentTarget) setCelebrate(false); }}>
-      {Array.from({length: 24}, (_, i) => <span key={i} style={{
-        left: ((i * 37) % 97) + "%", animationDelay: (i % 6) * 80 + "ms",
-        backgroundColor: ["#165c50", "#e7634a", "#e9af43", "#a289cd"][i % 4],
-      }} />)}
-    </div>}
+    {celebrate && <Confetti />}
     {standings.map(row => <article key={row.player} className="panel">
       <h3 className="font-bold">#{row.rank} · {name(row.player)} {row.player === me && " · " + t("you")}
         <span className="float-right ml-2">{row.score} {t("points")}</span>

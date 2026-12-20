@@ -36,25 +36,31 @@ function Letter({note, close, action}: {note: DailyNote; close: () => void; acti
 export function SurpriseJar({notes, roomId, memberId, action}: {
   notes: DailyNote[]; roomId: string; memberId: string; action: Action;
 }) {
-  const ordered = [...notes].sort((a, b) => a.day - b.day);
+  const countByDay = new Map<number, number>();
+  const ordered = [...notes].sort((a, b) => a.day - b.day).map(note => {
+    const occurrence = countByDay.get(note.day) ?? 0;
+    countByDay.set(note.day, occurrence + 1);
+    // Keep the original read-status key for the first note on each day.
+    return {...note, key: occurrence ? `${note.day}:${occurrence}` : String(note.day)};
+  });
   const prefix = `jar:${roomId}:${memberId}:`;
   const [opened, setOpened] = useState(() => {
-    const days = new Set<number>();
+    const read = new Set<string>();
     try {
-      for (let day = 1; day <= slots.length; day++) {
-        if (localStorage.getItem(prefix + day)) days.add(day);
+      for (const {key} of ordered) {
+        if (localStorage.getItem(prefix + key)) read.add(key);
       }
     } catch { /* Storage may be disabled. */ }
-    return days;
+    return read;
   });
-  const [selected, setSelected] = useState<number>();
-  const letter = ordered.find(n => n.day === selected);
-  function open(day: number) {
-    setSelected(day);
-    setOpened(new Set(opened).add(day));
-    try { localStorage.setItem(prefix + day, "1"); } catch { /* Keep in memory. */ }
+  const [selected, setSelected] = useState<string>();
+  const letter = ordered.find(n => n.key === selected);
+  function open(key: string) {
+    setSelected(key);
+    setOpened(current => new Set(current).add(key));
+    try { localStorage.setItem(prefix + key, "1"); } catch { /* Keep in memory. */ }
   }
-  const status = (day: number) => t(opened.has(day) ? "opened" : "unopened");
+  const status = (key: string) => t(opened.has(key) ? "opened" : "unopened");
   return <>
     <section className="jar-panel text-center">
       <h2>{t("jar")}</h2>
@@ -62,22 +68,22 @@ export function SurpriseJar({notes, roomId, memberId, action}: {
       <div className="jar-frame">
         <div className="jar">
           <img src="/assets/jar/empty-jar.png" alt="" width="1261" height="1247" />
-          {ordered.map((note, i) => <button key={note.day} className="jar-gift"
-            data-new={!opened.has(note.day)} aria-haspopup="dialog"
-            aria-label={`${t("day")} ${note.day}, ${t(note.sweet ?? "letter")}, ${status(note.day)}`}
+          {ordered.slice(0, slots.length).map((note, i) => <button key={note.key} className="jar-gift"
+            data-new={!opened.has(note.key)} aria-haspopup="dialog"
+            aria-label={`${t("day")} ${note.day}, ${t(note.sweet ?? "letter")}, ${status(note.key)}`}
             style={{left: slots[i][0] + "%", top: slots[i][1] + "%"}}
-            onClick={() => open(note.day)}><span>{icon(note)}</span></button>)}
+            onClick={() => open(note.key)}><span>{icon(note)}</span></button>)}
         </div>
       </div>
     </section>
     {ordered.length > 0 && <details>
       <summary>{t("noteHistory")} · {ordered.length}</summary>
-      <ol className="mt-2">{ordered.map(note => <li key={note.day} className="py-1">
+      <ol className="mt-2">{ordered.map(note => <li key={note.key} className="py-1">
         <button className="flex w-full items-center gap-3 text-left" aria-haspopup="dialog"
-          onClick={() => open(note.day)}>
+          onClick={() => open(note.key)}>
           <span aria-hidden="true" className="text-2xl">{icon(note)}</span>
           {t("day")} {note.day} · {t(note.sweet ?? "letter")}
-          <small className="ml-auto">{status(note.day)}</small>
+          <small className="ml-auto">{status(note.key)}</small>
         </button>
       </li>)}</ol>
     </details>}

@@ -1,3 +1,4 @@
+import { Confetti } from "./Confetti";
 import { ScoringGuide } from "./ScoringGuide";
 import { FinalePanel } from "./Finale";
 import { Gallery, Safety, type Action } from "./Safety";
@@ -148,6 +149,7 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
   const ready = members.length >= 4 && members.some(p => p.role === "moderator");
   const active = view === "album" || view === "results" ? "dashboard" : view === "sent" ? "notes" : view === "assigned" ? "missions" : view;
   return <>
+    {view === "notes" && play && <Confetti />}
     <nav className="game-nav" aria-label={t("gameNav")}>
       {tabs.map(([target, label, path]) => <button key={target}
         aria-current={active === target ? "page" : undefined} onClick={() => go(target)}>

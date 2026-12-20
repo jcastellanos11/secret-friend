@@ -159,11 +159,12 @@ summary { cursor: pointer; font-weight: 600; }
   display: grid;
   place-items: center;
   border-radius: 50%;
-  font-size: 8.2cqw;
+  font-size: 7.5cqw;
   line-height: 1;
   background: transparent;
   text-shadow: 0 2px 2px #193f3930;
 }
+.jar-gift > span { pointer-events: none; }
 .jar-gift[data-new=true] {
   background: radial-gradient(#fff9bd, #ffe58170 50%, transparent 72%);
   text-shadow: 0 0 6px white, 0 0 12px #ffb635;
@@ -173,17 +174,23 @@ summary { cursor: pointer; font-weight: 600; }
 }
 /* Animate only the glyph so the hit area never shifts. */
 @media (prefers-reduced-motion: no-preference) {
-  .jar-gift > span { animation: drift 3.2s ease-in-out -1.3s infinite alternate; }
-  .jar-gift:nth-of-type(even) > span { animation-direction: alternate-reverse; }
-  .jar-gift:nth-of-type(3n) > span { animation-duration: 3.8s; }
-  .jar-gift:nth-of-type(3n + 1) > span { animation-duration: 2.7s; }
+  .jar-gift > span {
+    --drift-x: 13%;
+    --drift-y: 11%;
+    animation: drift 3.7s ease-in-out -1.3s infinite;
+  }
+  .jar-gift:nth-of-type(even) > span { --drift-x: -13%; animation-direction: reverse; }
+  .jar-gift:nth-of-type(3n) > span { --drift-y: 8%; animation-duration: 4.3s; }
+  .jar-gift:nth-of-type(3n + 1) > span { --drift-y: -11%; animation-duration: 3.2s; }
   .jar-gift:nth-of-type(4n + 1) > span { animation-delay: -.4s; }
   .jar-gift:nth-of-type(4n + 2) > span { animation-delay: -2.1s; }
   .jar-gift:nth-of-type(4n + 3) > span { animation-delay: -3.3s; }
   .jar-gift:is(:hover, :focus) > span { animation-play-state: paused; }
   @keyframes drift {
-    from { transform: translateY(6%) rotate(-5deg); }
-    to { transform: translateY(-6%) rotate(5deg); }
+    0%, 100% { transform: translate(0, var(--drift-y)) rotate(-4deg); }
+    25% { transform: translate(var(--drift-x), 0) rotate(4deg); }
+    50% { transform: translate(0, calc(-1 * var(--drift-y))) rotate(2deg); }
+    75% { transform: translate(calc(-1 * var(--drift-x)), 0) rotate(-2deg); }
   }
 }
 .letter {
@@ -251,7 +258,7 @@ summary { cursor: pointer; font-weight: 600; }
 .confetti { position: fixed; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; animation: confetti-end 2.4s linear; }
 .confetti span { position: absolute; top: -1rem; width: .5rem; height: .8rem; animation: confetti-fall 1.9s ease-in both; }
 @keyframes confetti-end { to { opacity: .99; } }
-@keyframes confetti-fall { to { transform: translate(2rem, 102dvh) rotate(470deg); opacity: 0; } }
+@keyframes confetti-fall { 35% { opacity: 1; } to { transform: translate(2rem, 102dvh) rotate(470deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
 .photo-dialog { width: min(94vw, 58rem); }
 .photo-dialog img { width: 100%; }
