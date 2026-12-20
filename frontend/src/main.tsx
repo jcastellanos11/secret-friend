@@ -1,3 +1,4 @@
+import { Notifications } from "./Notifications";
 import { useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import i18next from "i18next";
@@ -72,10 +73,11 @@ function App() {
     } finally { setBusy(false); }
   }
 
-  async function openRoom(id: string) {
+  async function openRoom(id: string, target?: View) {
     setRoomRefresh(value => value + 1);
     const room = await request<Dashboard>("me", undefined, restoreSession(), id);
-    if (page !== "room" || id !== roomId) setView(room.play ? "dashboard" : "event");
+    if (target) go(target);
+    else if (page !== "room" || id !== roomId) setView(room.play ? "dashboard" : "event");
     setData(room);
     setRoomId(id);
     navigate("room");
@@ -213,6 +215,7 @@ function App() {
     });
   }
 
+  const notificationToken = account && restoreSession();
   const self = page === "room" && data?.members.find(p => p.id === data.me);
   return <main className={self ? "game-shell" : undefined}>
     <header>
@@ -225,6 +228,9 @@ function App() {
             setLanguage(lang);
           }}>{lang.toUpperCase()}</button>)}
       </div>
+      {notificationToken && page !== "setup" && page !== "backup" &&
+        <Notifications key={notificationToken} token={notificationToken}
+          navigate={(id, target) => void run(() => openRoom(id, target))} />}
       {self ? <button className="profile-button" disabled={busy} aria-label={t("profile")}
         title={t("profile")} aria-pressed={view === "profile"} onClick={() => go("profile")}>
         {self.avatar}

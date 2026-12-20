@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from .awards import standings
+from .notifications import notify
 from .tables import (assignments, evidence, finals, meeting_photos, missions, players, reports,
                      score_events, settlements, votes)
 
@@ -47,6 +48,7 @@ def auto_rate(db, room, m, recipient, now, penalize=False):
     db.execute(missions.update().where(missions.c.id == m.id).values(
         status="auto_rated", rating=AUTO_RATING, rated_at=now))
     score(db, room, recipient, m.day, "rate:" + m.id, AUTO_RATING, now)
+    notify(db, room.id, recipient, "mission_auto_rated", m.id, now)
     if penalize:
         score(db, room, m.giver, m.day, "missed_rating:" + m.id, MISSED_RATING, now)
 
@@ -137,3 +139,5 @@ def finalize(db, room, now):
     ).group_by(score_events.c.player_id)).all())
     results = standings(db, room, scores, relationships, pairs, ballots, solvers, MAX_COMPLETED)
     db.execute(finals.insert().values(room_id=room.id, standings=results, settled_at=now))
+    for player in active:
+        notify(db, room.id, player, "final_reveal", "final", now)

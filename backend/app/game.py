@@ -15,6 +15,7 @@ from . import schemas as s, scoring
 from .auth import authenticate, engine, room_session
 from .clock import utc_now
 from .photos import read_image
+from .notifications import notify, notify_recipient
 from .finale import final_view
 from .tables import assignments, evidence, missions, notes, reports
 from .moderation import gallery, image, review, visible_photos
@@ -125,6 +126,7 @@ def send_note(body: s.Note, identity=Depends(room_session), now: datetime = Depe
             raise HTTPException(409, "note_sent")
         db.execute(notes.insert().values(room_id=room.id, giver=me.id, created_at=now, **body.model_dump()))
         scoring.score(db, room, me.id, day, "note", scoring.NOTE, now)
+        notify_recipient(db, room.id, me.id, "note_received", str(day), now)
 
 
 @router.post("/missions", status_code=204)
@@ -145,6 +147,7 @@ def offer(body: s.Offer, identity=Depends(room_session), now: datetime = Depends
             id=mid, room_id=room.id, giver=me.id, day=day, attempt=body.attempt,
             catalog_id=body.catalog_id, prompt=prompt, status="offered", created_at=now))
         scoring.score(db, room, me.id, day, "assign:" + mid, scoring.ASSIGN, now)
+        notify_recipient(db, room.id, me.id, "mission_assigned", mid, now)
 
 
 def private_mission(db, room, me, mid, role):
@@ -176,6 +179,7 @@ def decide(body: s.Decision, identity=Depends(room_session), now: datetime = Dep
             scoring.score(db, room, m.giver, day, "reverse:" + m.id, -scoring.ASSIGN, now)
         else:
             state = "rejected"
+            notify(db, room.id, m.giver, "mission_rejected", m.id, now)
             rejected = sum(x.day == day and x.status == "rejected"
                            for x in mission_list(db, room, m.giver))
             if rejected + 1 == scoring.MAX_REJECTED:
@@ -196,6 +200,7 @@ def rate(body: s.Rating, identity=Depends(room_session), now: datetime = Depends
         db.execute(missions.update().where(missions.c.id == m.id).values(
             status="rated", rating=body.rating, rated_at=now))
         scoring.score(db, room, m.recipient, day, "rate:" + m.id, body.rating, now)
+        notify(db, room.id, m.recipient, "mission_rated", m.id, now)
 
 
 def check_upload(pool, identity, mid, now, jpeg=None):
@@ -206,6 +211,7 @@ def check_upload(pool, identity, mid, now, jpeg=None):
             db.execute(evidence.insert().values(mission_id=m.id, photo_id=uuid4().hex, jpeg=jpeg))
             db.execute(missions.update().where(missions.c.id == m.id).values(
                 status="submitted", submitted_at=now))
+            notify(db, room.id, m.giver, "mission_completed", m.id, now)
 
 
 async def read_photo(mid: s.MissionId, request: Request, identity=Depends(room_session),

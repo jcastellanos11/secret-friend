@@ -498,3 +498,64 @@ def test_protected_awards_and_unanimous_teasing_suppression(client, pair, pool):
     assert all(row["declined"] == 0 for row in rows)
     g = me(client, giver)["me"]
     assert "sleepy" not in next(row for row in rows if row["player"] == g)["awards"]
+
+
+def test_notifications_delivery_privacy_and_read_status(client, pair, pool):
+    from app.notifications import notify
+
+    giver, receiver, outsider = pair
+
+    def inbox(key):
+        response = client.get("/api/notifications", headers=headers(key))
+        assert response.status_code == 200, response.text
+        assert response.headers["cache-control"] == "no-store"
+        return response.json()
+
+    assert client.get("/api/notifications").status_code == 401
+    assert inbox(receiver) == {"unread": 0, "items": []}
+    note = dict(day=1, body="Private message")
+    assert post(client, giver, "notes", **note).status_code == 204
+    assert post(client, giver, "notes", **note).status_code == 409
+    receiving_id = me(client, receiver)["me"]
+    with pool.begin() as db:
+        notify(db, giver["room_id"], receiving_id, "note_received", "1", at(2))
+    notification, = inbox(receiver)["items"]
+    assert set(notification) == {"id", "room_id", "kind", "created_at", "read_at", "timezone"}
+    assert notification["kind"] == "note_received" and notification["read_at"] is None
+    assert notification["room_id"] == receiver["room_id"]
+    assert notification["created_at"].endswith("Z")
+    assert not inbox(giver)["items"] and not inbox(outsider)["items"]
+
+    path = f'notifications/{notification["id"]}/read'
+    assert post(client, outsider, path).status_code == 404
+    assert post(client, receiver, path).status_code == 204
+    read_at = inbox(receiver)["items"][0]["read_at"]
+    assert read_at and inbox(receiver)["unread"] == 0
+    at(2, 1)
+    assert post(client, receiver, path).status_code == 204
+    assert inbox(receiver)["items"][0]["read_at"] == read_at
+
+    rejected = offer(client, giver)
+    assert decision(client, receiver, rejected, "reject").status_code == 204
+    rated = offer(client, giver)
+    submit(client, receiver, rated)
+    assert post(client, giver, "rate", id=rated, rating=4).status_code == 204
+    assert post(client, giver, "rate", id=rated, rating=4).status_code == 409
+    unrated = offer(client, giver)
+    submit(client, receiver, unrated)
+    deadline = at(6, 17)
+    run(pool, deadline)
+    run(pool, deadline)
+
+    assert sorted(item["kind"] for item in inbox(receiver)["items"]) == [
+        "final_reveal", "mission_assigned", "mission_assigned", "mission_assigned",
+        "mission_auto_rated", "mission_rated", "note_received",
+    ]
+    assert sorted(item["kind"] for item in inbox(giver)["items"]) == [
+        "final_reveal", "mission_completed", "mission_completed", "mission_rejected",
+    ]
+    assert [item["kind"] for item in inbox(outsider)["items"]] == ["final_reveal"]
+    assert post(client, receiver, "notifications/read-all").status_code == 204
+    assert inbox(receiver)["unread"] == 0
+    assert all(item["read_at"] for item in inbox(receiver)["items"])
+    assert inbox(giver)["unread"] == 4

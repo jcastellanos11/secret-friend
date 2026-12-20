@@ -194,3 +194,18 @@ meeting_photos = sa.Table(
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(["room_id", "uploader"], ["players.room_id", "players.id"]),
 )
+
+
+notifications = sa.Table(
+    "notifications", metadata,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("room_id", sa.String(32), nullable=False),
+    sa.Column("player_id", sa.String(32), nullable=False),
+    sa.Column("kind", sa.String(24), nullable=False),
+    sa.Column("event_key", sa.String(32), nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("read_at", sa.DateTime(timezone=True)),
+    sa.ForeignKeyConstraint(["room_id", "player_id"], ["players.room_id", "players.id"]),
+    sa.UniqueConstraint("room_id", "player_id", "kind", "event_key", name="notification_event"),
+)
+sa.Index("notification_inbox", notifications.c.player_id, notifications.c.created_at)

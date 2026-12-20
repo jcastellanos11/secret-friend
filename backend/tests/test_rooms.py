@@ -70,6 +70,7 @@ def pool(original_pool):
             import_module("migrations.versions.0004_gameplay").upgrade()
             import_module("migrations.versions.0005_moderation").upgrade()
             import_module("migrations.versions.0006_finale").upgrade()
+            import_module("migrations.versions.0007_notifications").upgrade()
     return original_pool
 
 

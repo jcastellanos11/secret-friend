@@ -18,7 +18,7 @@ python -m alembic upgrade head
 python -m alembic current
 ```
 
-Use the project Python environment with `requirements.txt` installed. The expected revision is `0006_finale`. Apply migrations once before starting the service. Use the migration command alone to initialize the database. Local fixtures and test databases belong in their own environments.
+Use the project Python environment with `requirements.txt` installed. The expected revision is `0007_notifications`. Apply migrations once before starting the service. Use the migration command alone to initialize the database. Local fixtures and test databases belong in their own environments.
 
 ## 2. Configure Render
 

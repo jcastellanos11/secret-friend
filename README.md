@@ -210,4 +210,10 @@ Production: build the frontend, deploy the API, apply migrations, configure priv
 
 The target is a quickly deployable portfolio prototype, not a production-scale social network. The expanded photo/moderation requirements mean a fully tested MVP may take more than a few hours. First prioritize a playable vertical slice; do not claim completion until the acceptance checks pass.
 
+## In-app notifications
+
+The header bell combines notifications from your active room memberships. It shows the latest 50 events and the total unread count. It refreshes every 30 seconds while the app is visible and on return. Use the message to open its room and view, or mark it as read without navigating. Events contain no note text, mission text or sender identity. Notifications begin with activity recorded after the update.
+
+Revision `0007_notifications` adds the inbox table. Apply it before releasing the updated backend and frontend.
+
 See [Production deployment](DEPLOYMENT.md) for hosting configuration and remaining launch gates.
