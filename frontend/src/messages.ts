@@ -311,6 +311,7 @@ const labels: Record<string, [string, string, string]> = {
   not_found: ["This mission or photo is unavailable.", "Esta misión o foto no está disponible.", "Bu görev veya fotoğraf kullanılamıyor."],
   lobby: ["Waiting room", "Sala de espera", "Bekleme odası"],
   scheduled: ["Names drawn", "Sorteo realizado", "Çekiliş yapıldı"],
+  recipientHidden: ["Recipient details are hidden", "Los datos de tu destinatario están ocultos", "Hediye vereceğin kişinin bilgileri gizli"],
   showRecipient: ["Reveal your secret match", "Mostrar a quién le regalas", "Hediye vereceğin kişiyi göster"],
   hideRecipient: ["Hide your secret match", "Ocultar a quién le regalas", "Hediye vereceğin kişiyi gizle"],
   active: ["Your secret match", "A quién le regalas", "Hediye vereceğin kişi"],

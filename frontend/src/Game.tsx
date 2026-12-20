@@ -131,7 +131,10 @@ function PrivateRecipient({recipient}: {recipient: NonNullable<Dashboard["recipi
         </svg>
       </button>
     </div>
-    {!revealed && <span className="text-3xl" aria-hidden="true">🎁</span>}
+    {!revealed && <div>
+      <span className="block text-3xl" aria-hidden="true">🎁</span>
+      <p className="mt-1">{t("recipientHidden")}</p>
+    </div>}
     <div id={detailsId} hidden={!revealed}>
       {revealed && <div className="recipient-reveal">
         <h3 className="text-lg font-bold"><span className="block text-3xl mb-1">{recipient.avatar}</span>{recipient.nickname}</h3>
@@ -157,11 +160,9 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   const incoming = play.received[0];
   const outgoing = play.sent[0];
   const rate = outgoing?.status === "submitted" && !play.hidden_photos.includes(outgoing.id);
-  const match = recipient ? <div className="panel text-center">
-    <small>{t("active")}</small>
-    <h2><span className="block text-3xl mb-1">{recipient.avatar}</span>{recipient.nickname}</h2>
-    {recipient.wishlist && <p className="whitespace-pre-wrap">{recipient.wishlist}</p>}
-  </div> : <p>{t("suspended")}</p>;
+  const match = recipient
+    ? <PrivateRecipient key={`${roomId}:${roomRefresh}:${view}`} recipient={recipient} />
+    : <p>{t("suspended")}</p>;
 
   if (view === "dashboard") {
     const today = day || settings.days;
@@ -189,7 +190,7 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
       {play.warnings.map((reason, i) => <p className="panel text-orange-900" key={i}>
         {t("warning")} · {t(reason)}
       </p>)}
-      {recipient ? <PrivateRecipient key={roomRefresh} recipient={recipient} /> : <p>{t("suspended")}</p>}
+      {match}
       <section className="grid gap-2">
         <h2>{t("day")} {today} · {t("activity")}</h2>
         <div className="grid grid-cols-2 gap-2">
