@@ -845,6 +845,77 @@ def test_compensation_rollout_and_carried_offer_counted_once(client, pair, pool)
                for event in audit["entries"])
 
 
+def test_room_compensation_backfill_is_scoped_idempotent_and_preserves_history(client, pair, pool, monkeypatch):
+    from uuid import uuid4
+    from app import backfill_8xe4t7_compensation as repair
+    from app.tables import (assignments, compensation_batches, compensation_config, compensation_missions,
+                            missions, notifications, rooms)
+
+    giver, recipient, host = pair
+    room_id = giver["room_id"]
+    giver_id, recipient_id, host_id = (me(client, member)["me"] for member in pair)
+    with pool.begin() as db:
+        room = db.execute(select(rooms).where(rooms.c.id == room_id)).one()
+        monkeypatch.setattr(repair, "ROOM_ID", room_id)
+        monkeypatch.setattr(repair, "ROOM_CODE", room.code)
+        monkeypatch.setattr(repair, "ROOM_START", room.start_date)
+        db.execute(compensation_config.update().values(activated_at=at(3, 20)))
+        db.execute(settlements.insert().values(room_id=room_id, day=2, settled_at=at(3, 21)))
+        db.execute(assignments.update().where(assignments.c.room_id == room_id,
+                   assignments.c.recipient == host_id).values(suspended=True))
+        for day, attempt, status in [(1, 1, "expired"), (2, 1, "protected"), (2, 2, "rejected"), (2, 3, "expired")]:
+            db.execute(missions.insert().values(id=uuid4().hex, room_id=room_id, giver=giver_id, day=day,
+                attempt=attempt, status=status, prompt={"custom": "Fixture mission"}, created_at=at(3)))
+        db.execute(score_events.insert().values(room_id=room_id, player_id=giver_id, day=2,
+                   event="missed_assignment", amount=-3, created_at=at(3, 21)))
+        original = {table: db.execute(select(table)).all()
+                    for table in (score_events, missions, settlements, compensation_config)}
+
+    now = at(4, 12)
+    with pool.begin() as db:
+        preview = repair.backfill(db, "preview", now=now)
+        assert preview["can_apply"] and preview["expected_total"] == 7 and preview["recorded_total"] == 0
+        with pytest.raises(ValueError, match="Day 3 is not open"):
+            repair.backfill(db, "apply", now=at(4, 21))
+        assert db.scalar(select(compensation_batches.c.room_id)) is None
+        db.execute(score_events.insert().values(room_id=room_id, player_id=giver_id, day=2,
+                   event="no_mission", amount=5, created_at=now))
+        with pytest.raises(ValueError, match="legacy no-mission"):
+            repair.backfill(db, "apply", now=now)
+        db.execute(score_events.delete().where(score_events.c.event == "no_mission"))
+
+    generate = repair.compensation.generate
+
+    def interrupted(*args):
+        generate(*args)
+        raise RuntimeError("Interrupted after generation")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(repair.compensation, "generate", interrupted)
+        with pytest.raises(RuntimeError, match="Interrupted"):
+            with pool.begin() as db:
+                repair.backfill(db, "apply", now=now)
+    with pool.begin() as db:
+        assert db.scalar(select(compensation_batches.c.room_id)) is None
+        assert db.scalar(select(notifications.c.id)) is None
+        applied = repair.backfill(db, "apply", now=now)
+        assert applied["outcome"] == "created" and applied["statuses"] == {"offered": 7}
+        rows = db.execute(select(compensation_missions)).all()
+        assert {(row.room_id, row.source_day, row.day) for row in rows} == {(room_id, 2, 3)}
+        assert sum(row.player_id == recipient_id for row in rows) == 1
+        assert host_id not in {row.player_id for row in rows}
+        notices = db.execute(select(notifications)).all()
+        assert {(row.room_id, row.kind, row.event_key) for row in notices} == {(room_id, "compensation_available", "2")}
+        assert len(notices) == 3
+
+    with pool.begin() as db:
+        assert repair.backfill(db, "apply", now=now)["outcome"] == "already_recorded"
+        assert repair.backfill(db, "verify", now=now)["verified"]
+        assert db.execute(select(compensation_missions)).all() == rows
+        assert db.execute(select(notifications)).all() == notices
+        assert all(db.execute(select(table)).all() == snapshot for table, snapshot in original.items())
+
+
 def upload_compensation(client, key, mission_id):
     return client.post("/api/compensation-evidence/" + mission_id, headers=headers(key), content=jpeg())
 

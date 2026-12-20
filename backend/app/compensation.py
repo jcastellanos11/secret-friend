@@ -24,21 +24,24 @@ def final_checkpoint(room):
     return max(day_start(room, room.days), cutoff(room, room.days) - timedelta(hours=6))
 
 
+def shortfalls(db, room, source_day):
+    counts = dict(db.execute(select(missions.c.giver, func.count()).where(
+        missions.c.room_id == room.id, missions.c.day == source_day,
+        missions.c.status != "protected").group_by(missions.c.giver)).all())
+    pairs = db.execute(select(assignments.c.giver, assignments.c.recipient).where(
+        assignments.c.room_id == room.id, ~assignments.c.suspended))
+    return {player: max(0, OPPORTUNITIES - counts.get(giver, 0)) for giver, player in pairs}
+
+
 def generate(db, room, source_day, target_day, now):
     batch = select(compensation_batches.c.room_id).where(
         compensation_batches.c.room_id == room.id, compensation_batches.c.source_day == source_day)
     if db.scalar(batch):
         return
     db.execute(compensation_batches.insert().values(room_id=room.id, source_day=source_day))
-    counts = dict(db.execute(select(missions.c.giver, func.count()).where(
-        missions.c.room_id == room.id, missions.c.day == source_day,
-        missions.c.status != "protected").group_by(missions.c.giver)).all())
-    pairs = db.execute(select(assignments.c.giver, assignments.c.recipient).where(
-        assignments.c.room_id == room.id, ~assignments.c.suspended)).all()
     random = SystemRandom()
     prompts = list(CATALOG.values())
-    for giver, player in pairs:
-        missing = max(0, OPPORTUNITIES - counts.get(giver, 0))
+    for player, missing in shortfalls(db, room, source_day).items():
         chosen = random.sample(prompts, missing) if len(prompts) >= missing else random.choices(prompts, k=missing)
         for slot, prompt in enumerate(chosen, start=1):
             db.execute(items.insert().values(id=uuid4().hex, room_id=room.id, source_day=source_day,
