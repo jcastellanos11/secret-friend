@@ -227,3 +227,44 @@ second_reviews = sa.Table(
     sa.CheckConstraint("(rating IS NOT NULL) = (status = 'completed')"),
 )
 sa.Index("second_reviews_room_status", second_reviews.c.room_id, second_reviews.c.status)
+
+
+compensation_config = sa.Table(
+    "compensation_config", metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("activated_at", sa.DateTime(timezone=True), nullable=False),
+    sa.CheckConstraint("id = 1"),
+)
+
+
+compensation_batches = sa.Table(
+    "compensation_batches", metadata,
+    sa.Column("room_id", sa.String(32), sa.ForeignKey("rooms.id"), primary_key=True),
+    sa.Column("source_day", sa.Integer, primary_key=True),
+)
+
+
+compensation_missions = sa.Table(
+    "compensation_missions", metadata,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("room_id", sa.String(32), nullable=False),
+    sa.Column("source_day", sa.Integer, nullable=False),
+    sa.Column("player_id", sa.String(32), nullable=False),
+    sa.Column("slot", sa.Integer, nullable=False),
+    sa.Column("day", sa.Integer, nullable=False),
+    sa.Column("prompt", sa.JSON, nullable=False),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("jpeg", sa.LargeBinary),
+    sa.Column("review_id", sa.String(32), unique=True),
+    sa.Column("reviewer", sa.String(32)),
+    sa.Column("review_deadline", sa.DateTime(timezone=True)),
+    sa.Column("rating", sa.Integer),
+    sa.ForeignKeyConstraint(["room_id", "source_day"], ["compensation_batches.room_id", "compensation_batches.source_day"]),
+    sa.ForeignKeyConstraint(["room_id", "player_id"], ["players.room_id", "players.id"]),
+    sa.ForeignKeyConstraint(["room_id", "reviewer"], ["players.room_id", "players.id"]),
+    sa.UniqueConstraint("room_id", "source_day", "player_id", "slot", name="compensation_slot"),
+    sa.CheckConstraint("slot BETWEEN 1 AND 3 AND day BETWEEN 1 AND 14"),
+    sa.CheckConstraint("status IN ('offered','submitted','rated','auto_rated','expired')"),
+    sa.CheckConstraint("rating BETWEEN 1 AND 5"),
+    sa.CheckConstraint("(rating IS NOT NULL) = (status IN ('rated','auto_rated'))"),
+)

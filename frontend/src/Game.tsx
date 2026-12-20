@@ -83,6 +83,68 @@ function MissionDeadline({deadline, label}: {deadline: string; label: string}) {
   </small>;
 }
 
+function CompensationMissions({play, roomId, action}: {play: Play; roomId: string; action: Action}) {
+  const missions = play.compensation ?? [];
+  const reviewing = play.compensation_reviews ?? [];
+  const today = missions.filter(mission => mission.day === play.day);
+  const past = missions.filter(mission => mission.day !== play.day);
+  const cards = (items: typeof missions) => items.map(mission => <article key={mission.id} className="panel">
+    <small>{t("day")} {mission.day} · {t("compensation_" + mission.status)}
+      {mission.rating !== null && " · ★ " + mission.rating + "/5"}</small>
+    <strong className="whitespace-pre-wrap">{text(mission.prompt)}</strong>
+    {mission.deadline && <MissionDeadline deadline={mission.deadline}
+      label={mission.status === "offered" ? "completionTime" : "waitingEvaluationTime"} />}
+    {mission.status === "offered" && <form onSubmit={e => {
+      e.preventDefault();
+      const file = new FormData(e.currentTarget).get("photo");
+      if (file instanceof File) action("compensation-evidence/" + mission.id, file);
+    }}>
+      <small>{t("compensationPrivacy")}</small>
+      <input type="file" name="photo" aria-label={t("photo")} accept="image/jpeg,image/png,image/webp" required />
+      <LoadingButton actionKey={"compensation-evidence/" + mission.id} className="primary">{t("upload")}</LoadingButton>
+    </form>}
+    {mission.has_photo && <>
+      <Photo source="compensation-evidence" id={mission.id} roomId={roomId} auto={false} enlarge />
+      <LoadingButton actionKey={"withdraw:" + mission.id} onClick={() => {
+        if (confirm(t("withdrawConfirm"))) action("withdraw", {id: mission.id}, "withdraw:" + mission.id);
+      }}>{t("withdraw")}</LoadingButton>
+    </>}
+  </article>);
+
+  return <section className="panel compensation-section">
+    <h2>{t("compensationMissions")}</h2>
+    <small>{t("compensationTiming")}</small>
+    {!!reviewing.length && <section className="grid gap-2">
+      <h3>{t("compensationReviewHeading")}</h3>
+      {reviewing.map(review => <article key={review.id} className="panel">
+        <small>{t("compensationReviewSystem")}</small>
+        <MissionDeadline deadline={review.deadline} label="evaluationTime" />
+        <p className="whitespace-pre-wrap">{text(review.prompt)}</p>
+        <Photo source="compensation-evidence" id={review.id} roomId={roomId} auto enlarge />
+        <Report kind="photo" target={review.id} action={action} />
+        <fieldset>
+          <legend>{t("secondReviewSubmit")}</legend>
+          <div className="grid grid-cols-5 gap-1">{[1, 2, 3, 4, 5].map(rating => {
+            const key = `compensation-evaluate:${review.id}:${rating}`;
+            return <LoadingButton className="px-1" key={rating} actionKey={key} onClick={() => {
+              if (confirm("★ " + rating + "/5 · " + t("rateConfirm"))) {
+                action("compensation-evaluate", {id: review.id, rating}, key);
+              }
+            }}>{rating} ★</LoadingButton>;
+          })}</div>
+        </fieldset>
+      </article>)}
+    </section>}
+    {!!today.length && <p>{i18next.t("compensationProgress", {
+      submitted: today.filter(m => ["submitted", "rated", "auto_rated"].includes(m.status)).length,
+      total: today.length,
+    })}</p>}
+    {!missions.length && !reviewing.length && <p>{t("compensationEmpty")}</p>}
+    {cards(today)}
+    {!!past.length && <details><summary>{t("earlier")}</summary>{cards(past)}</details>}
+  </section>;
+}
+
 function MissionCard({ m, sent, roomId, action, hidden, canReview, review }: {
   hidden: boolean; canReview?: boolean; review?: SecondReviewResult;
   m: Mission; sent: boolean; roomId: string; action: Action;
@@ -142,7 +204,7 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review }: {
   </article>;
 }
 
-export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "secondReviews" | "event" | "album" | "results" | "profile";
+export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "secondReviews" | "compensation" | "event" | "album" | "results" | "profile";
 
 function PrivateRecipient({recipient, compact}: {
   recipient: NonNullable<Dashboard["recipient"]>; compact: boolean;
@@ -250,17 +312,23 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   const notes = view === "notes" || view === "sent";
   const sent = view === "sent" || view === "assigned";
   const reviewing = view === "secondReviews";
+  const compensating = view === "compensation";
   const heading = t(notes ? "notes" : "missions");
   const tabs = <>
     <h1>{heading}</h1>
-    <div role="group" aria-label={heading} className={notes ? "grid grid-cols-2 gap-2" : "grid grid-cols-3 gap-2"}>
-      <button aria-pressed={!sent && !reviewing} onClick={() => go(notes ? "notes" : "missions")}>{t("inbox")}</button>
+    <div role="group" aria-label={heading} className="grid grid-cols-2 gap-2">
+      <button aria-pressed={!sent && !reviewing && !compensating} onClick={() => go(notes ? "notes" : "missions")}>{t("inbox")}</button>
       <button aria-pressed={sent} onClick={() => go(notes ? "sent" : "assigned")}>
         {t(notes ? "sent" : "assigned")}{!notes && rate && " ★"}
       </button>
-      {!notes && <button className="second-review-tab" aria-pressed={reviewing} onClick={() => go("secondReviews")}>
-        {t("secondReviews")}{!!play.assigned_reviews?.length && " · " + play.assigned_reviews.length}
-      </button>}
+      {!notes && <>
+        <button className="second-review-tab" aria-pressed={reviewing} onClick={() => go("secondReviews")}>
+          {t("secondReviews")}{!!play.assigned_reviews?.length && " · " + play.assigned_reviews.length}
+        </button>
+        <button className="compensation-tab" aria-pressed={compensating} onClick={() => go("compensation")}>
+          {t("compensationMissions")}
+        </button>
+      </>}
     </div>
     {sent && match}
   </>;
@@ -283,6 +351,8 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
       </blockquote>)}
     </>;
   }
+
+  if (compensating) return <>{tabs}<CompensationMissions play={play} roomId={roomId} action={action} /></>;
 
   if (reviewing) return <>
     {tabs}

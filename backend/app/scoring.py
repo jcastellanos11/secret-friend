@@ -5,9 +5,10 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, or_, select
 
 from .awards import standings
+from . import compensation
 from .notifications import notify
 from .second_reviews import settle_reviews
-from .tables import (assignments, evidence, finals, meeting_photos, missions, players, reports,
+from .tables import (assignments, compensation_missions, evidence, finals, meeting_photos, missions, players, reports,
                      score_events, settlements, votes)
 
 NOTE = ASSIGN = 1
@@ -98,21 +99,37 @@ def settle_missions(db, room, now):
                 status="expired", resolved_at=deadline))
 
 
-def settle_day(db, room, day, now):
+def settle_day(db, room, day, now, governed):
     pairs = db.execute(select(assignments).where(assignments.c.room_id == room.id)).all()
     attempts = db.execute(select(missions.c.giver, missions.c.status).where(
         missions.c.room_id == room.id, missions.c.day == day)).all()
     blocked_givers = set(db.scalars(select(missions.c.giver).where(
         missions.c.room_id == room.id, missions.c.day < day,
         or_(missions.c.status.in_(PENDING), missions.c.resolved_at >= cutoff(room, day)))))
+    if governed and day == room.days:
+        checkpoint = compensation.final_checkpoint(room)
+        fully_reserved = select(compensation_missions.c.player_id).where(
+            compensation_missions.c.room_id == room.id, compensation_missions.c.source_day == day
+        ).group_by(compensation_missions.c.player_id).having(func.count() == compensation.OPPORTUNITIES)
+        reserved_givers = select(assignments.c.giver).where(
+            assignments.c.room_id == room.id, assignments.c.recipient.in_(fully_reserved))
+        if checkpoint == day_start(room, day):
+            blocked_givers.update(db.scalars(reserved_givers))
+        else:
+            blocked_givers.update(db.scalars(select(missions.c.giver).where(
+                missions.c.room_id == room.id, missions.c.giver.in_(reserved_givers), missions.c.day < day,
+                or_(missions.c.status.in_(PENDING), missions.c.resolved_at >= checkpoint))))
     for pair in pairs:
         if pair.suspended:
             continue
         sent = [m for m in attempts if m.giver == pair.giver]
         if not any(m.status != "protected" for m in sent):
-            score(db, room, pair.recipient, day, "no_mission", NO_MISSION, now)
+            if not governed:
+                score(db, room, pair.recipient, day, "no_mission", NO_MISSION, now)
             if not sent and pair.giver not in blocked_givers:
                 score(db, room, pair.giver, day, "missed_assignment", MISSED_ASSIGNMENT, now)
+    if governed and day < room.days:
+        compensation.generate(db, room, day, day + 1, cutoff(room, day))
     db.execute(settlements.insert().values(room_id=room.id, day=day, settled_at=now))
 
 
@@ -123,16 +140,24 @@ def advance(db, room, now):
     settle_missions(db, room, now)
     settle_reviews(db, room, now)
     last = db.scalar(select(func.max(settlements.c.day)).where(settlements.c.room_id == room.id)) or 0
+    activates = compensation.activation(db)
+    if last < room.days and day_start(room, room.days) >= activates and now >= compensation.final_checkpoint(room):
+        compensation.generate(db, room, room.days, room.days, compensation.final_checkpoint(room))
     for day in range(last + 1, room.days + 1):
         if now < cutoff(room, day):
+            compensation.settle(db, room, now)
             return day
-        settle_day(db, room, day, now)
+        settle_day(db, room, day, now, governed=day_start(room, day) >= activates)
+    compensation.settle(db, room, now)
     if now >= reveal_time(room) and not finalized(db, room):
         finalize(db, room, now)
     if now >= expires(room):
         db.execute(evidence.delete().where(evidence.c.mission_id.in_(
             select(missions.c.id).where(missions.c.room_id == room.id))))
         db.execute(meeting_photos.delete().where(meeting_photos.c.room_id == room.id))
+        db.execute(compensation_missions.update().where(
+            compensation_missions.c.room_id == room.id, compensation_missions.c.jpeg.is_not(None)
+        ).values(jpeg=None))
     return 0
 
 

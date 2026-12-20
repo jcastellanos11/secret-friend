@@ -25,7 +25,10 @@ export function DailyTasks({play, hasRecipient, go}: {
   const rated = sentToday.some(mission => mission.status === "rated");
   const canNote = hasRecipient && !play.sent_note;
   const reviews = play.assigned_reviews?.length ?? 0;
-  const pending = Number(canNote) + Number(canAssign) + completing + evaluating + reviews;
+  const compensation = (play.compensation ?? []).filter(m => m.status === "offered").length;
+  const compensationReviews = play.compensation_reviews?.length ?? 0;
+  const pending = Number(canNote) + Number(canAssign) + completing + evaluating + reviews
+    + compensation + compensationReviews;
 
   const assignStatus = !hasRecipient ? "taskUnavailable"
     : waiting ? waiting.status === "submitted" && play.hidden_photos.includes(waiting.id)
@@ -42,6 +45,8 @@ export function DailyTasks({play, hasRecipient, go}: {
       detail: i18next.t("taskCompletionCount", {count: completing})},
     {key: "taskEvaluate", view: "assigned", state: evaluating ? "pending" : rated ? "done" : "waiting",
       detail: i18next.t("taskEvaluationCount", {count: evaluating})},
+    ...(compensation + compensationReviews ? [{key: "compensationMissions", view: "compensation", state: "pending",
+      detail: i18next.t("compensationTasks", {missions: compensation, reviews: compensationReviews})} as const] : []),
     ...(reviews ? [{key: "secondReviews", view: "secondReviews", state: "pending",
       detail: i18next.t("secondReviewPendingCount", {count: reviews})} as const] : []),
   ] as const;

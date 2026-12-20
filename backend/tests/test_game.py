@@ -804,3 +804,173 @@ def test_game_incident_compensation_counts_only_as_points(client, pair, pool):
     leader = play(client, player)["finale"]["standings"][0]
     assert (leader["player"], leader["rank"], leader["score"]) == (player_id, 1, 14)
     assert leader["completed"] == leader["notes"] == 0
+
+
+def activate_compensation(pool, instant):
+    from app.tables import compensation_config
+
+    with pool.begin() as db:
+        db.execute(compensation_config.update().values(activated_at=instant))
+
+
+@pytest.mark.parametrize("valid,expected", [(0, 3), (1, 2), (2, 1), (3, 0)])
+def test_compensation_daily_generation(client, pair, pool, valid, expected):
+    giver, recipient, _ = pair
+    activate_compensation(pool, at(1))
+    at(2)
+    safety = offer(client, giver)
+    assert decision(client, recipient, safety, "protect").status_code == 204
+    for _ in range(valid):
+        ordinary = offer(client, giver)
+        assert decision(client, recipient, ordinary, "reject").status_code == 204
+    assert play(client, recipient)["compensation"] == []
+    boundary = at(2, 21)
+    run(pool, boundary)
+    run(pool, boundary)
+    view = play(client, recipient)
+    assert len(view["compensation"]) == expected
+    assert all(m["day"] == 2 and m["status"] == "offered" for m in view["compensation"])
+    audit = client.get("/api/score-history", headers=headers(recipient)).json()
+    assert not any(event["action"] == "no_mission" for event in audit["entries"])
+
+
+def test_compensation_rollout_and_carried_offer_counted_once(client, pair, pool):
+    giver, recipient, _ = pair
+    activate_compensation(pool, at(2, 6))  # Day 1 already in progress.
+    at(2, 20)
+    offer(client, giver)
+    at(2, 21)
+    assert not play(client, recipient)["compensation"]
+    at(3, 21)
+    assert [m["day"] for m in play(client, recipient)["compensation"]] == [3, 3, 3]
+    at(4, 21)
+    missions = play(client, recipient)["compensation"]
+    assert len([m for m in missions if m["day"] == 3 and m["status"] == "expired"]) == 3
+    assert len([m for m in missions if m["day"] == 4 and m["status"] == "offered"]) == 3
+    audit = client.get("/api/score-history", headers=headers(giver)).json()
+    assert any(event["action"] == "no_mission" and event["day"] == 1 and event["amount"] == 5
+               for event in audit["entries"])
+    assert any(event["action"] == "missed_assignment" and event["day"] == 2 and event["amount"] == -3
+               for event in audit["entries"])
+
+
+def upload_compensation(client, key, mission_id):
+    return client.post("/api/compensation-evidence/" + mission_id, headers=headers(key), content=jpeg())
+
+
+def test_compensation_private_evaluation_and_awards(client, pair, pool, monkeypatch):
+    giver, recipient, reviewer = pair
+    activate_compensation(pool, at(1))
+    at(2, 21)
+    mission, *_ = play(client, recipient)["compensation"]
+    reviewer_id = me(client, reviewer)["me"]
+    monkeypatch.setattr("app.compensation_routes.choice", lambda candidates: (
+        reviewer_id if reviewer_id in candidates else pytest.fail("reviewer missing")))
+    assert upload_compensation(client, giver, mission["id"]).status_code == 404
+    assert upload_compensation(client, recipient, mission["id"]).status_code == 204
+    assert upload_compensation(client, recipient, mission["id"]).status_code == 404
+    assert play(client, recipient)["next_attempt"] == 1
+    review, = play(client, reviewer)["compensation_reviews"]
+    assert set(review) == {"id", "deadline", "prompt"} and review["id"] != mission["id"]
+    before = play(client, reviewer)["score"]
+    photo = "/api/compensation-evidence/" + review["id"]
+    assert client.get(photo, headers=headers(giver)).status_code == 404
+    assert client.get(photo, headers=headers(reviewer)).status_code == 200
+    assert b"Exif" not in client.get(photo, headers=headers(reviewer)).content
+    assert post(client, recipient, "compensation-evaluate", id=review["id"], rating=5).status_code == 404
+    assert post(client, reviewer, "compensation-evaluate", id=review["id"], rating=5).status_code == 204
+    assert post(client, reviewer, "compensation-evaluate", id=review["id"], rating=5).status_code == 404
+    assert client.get(photo, headers=headers(reviewer)).status_code == 404
+    assert play(client, reviewer)["score"] == before
+    audit = client.get("/api/score-history", headers=headers(recipient)).json()
+    assert [r["amount"] for r in audit["entries"] if r["action"] == "compensation_rate"] == [5]
+    at(6, 17)
+    row = next(p for p in play(client, recipient)["finale"]["standings"] if p["player"] == me(client, recipient)["me"])
+    assert row["completed"] == 1 and row["mean_rating"] == 5
+    assert row["assigned"] == row["declined"] == row["committed_days"] == 0
+    assert {"coolest", "creative"} <= set(row["awards"])
+
+
+@pytest.mark.parametrize("no_reviewer", [False, True])
+def test_compensation_auto_evaluation_deadline(client, pair, pool, monkeypatch, no_reviewer):
+    _, recipient, _ = pair
+    activate_compensation(pool, at(1))
+    at(2, 21)
+    mission, *_ = play(client, recipient)["compensation"]
+    if no_reviewer:
+        player_id = me(client, recipient)["me"]
+        monkeypatch.setattr("app.scoring.active_ids", lambda *_: {player_id})
+    assert upload_compensation(client, recipient, mission["id"]).status_code == 204
+    if not no_reviewer:
+        at(3, 8)
+        assert next(m for m in play(client, recipient)["compensation"] if m["id"] == mission["id"])["status"] == "submitted"
+    boundary = at(3, 9)
+    run(pool, boundary)
+    run(pool, boundary)
+    audit = client.get("/api/score-history", headers=headers(recipient)).json()
+    assert [r["amount"] for r in audit["entries"] if r["action"] == "compensation_auto"] == [3]
+
+
+def test_compensation_final_reservation_and_settlement(client, pair, pool):
+    giver, recipient, _ = pair
+    activate_compensation(pool, at(1))
+    at(6, 8)
+    mission = offer(client, giver)
+    assert decision(client, recipient, mission, "reject").status_code == 204
+    view = play(client, recipient)
+    previous = [m for m in view["compensation"] if m["day"] == 5]
+    assert len(previous) == 3 and view["compensation_checkpoint"] == "2030-01-06T09:00:00Z"
+    at(6, 9)
+    final_batch = [m for m in play(client, recipient)["compensation"] if m["day"] == 5]
+    assert len(final_batch) == 5
+    assert {m["id"] for m in previous} <= {m["id"] for m in final_batch}
+    assert play(client, giver)["next_attempt"] is None
+    assert post(client, giver, "missions", day=5, attempt=2, custom="duplicate opportunity").status_code == 409
+    at(6, 14)
+    assert upload_compensation(client, recipient, final_batch[-1]["id"]).status_code == 204
+    final = at(6, 17)
+    run(pool, final)
+    run(pool, final)
+    view = play(client, recipient)
+    assert [m["rating"] for m in view["compensation"] if m["rating"] is not None] == [3]
+    assert sum(m["status"] == "expired" for m in view["compensation"] if m["day"] == 5) == 4
+    audit = client.get("/api/score-history", headers=headers(recipient)).json()
+    assert [r["amount"] for r in audit["entries"] if r["action"] == "compensation_auto"] == [3]
+    row = next(p for p in view["finale"]["standings"] if p["player"] == me(client, recipient)["me"])
+    assert row["score"] == audit["score"] and row["completed"] == 1
+
+
+def test_compensation_report_blocks_photo_and_removes_unrated_reward(client, pair, pool, monkeypatch):
+    giver, recipient, reviewer = pair
+    activate_compensation(pool, at(1))
+    at(2, 21)
+    mission, *_ = play(client, recipient)["compensation"]
+    reviewer_id = me(client, reviewer)["me"]
+    monkeypatch.setattr("app.compensation_routes.choice", lambda _: reviewer_id)
+    assert upload_compensation(client, recipient, mission["id"]).status_code == 204
+    review, = play(client, reviewer)["compensation_reviews"]
+    assert post(client, reviewer, "reports", kind="photo", ref=review["id"]).status_code == 204
+    assert client.get("/api/compensation-evidence/" + review["id"], headers=headers(reviewer)).status_code == 404
+    assert post(client, reviewer, "compensation-evaluate", id=review["id"], rating=5).status_code == 404
+    assert post(client, recipient, "withdraw", id=mission["id"]).status_code == 204
+    run(pool, at(6, 17))
+    audit = client.get("/api/score-history", headers=headers(recipient)).json()
+    assert all(not event["action"].startswith("compensation_") for event in audit["entries"])
+    assert client.get("/api/compensation-evidence/" + mission["id"], headers=headers(giver)).status_code == 404
+
+
+def test_compensation_final_short_day_does_not_penalize_reserved_sender(client, pair, pool):
+    from datetime import time
+    from app.tables import rooms
+
+    giver, recipient, _ = pair
+    activate_compensation(pool, at(1))
+    with pool.begin() as db:
+        db.execute(rooms.update().where(rooms.c.id == giver["room_id"]).values(vote_time=time(5)))
+    at(5, 21)
+    view = play(client, recipient)
+    assert len([m for m in view["compensation"] if m["day"] == 5]) == 6
+    assert play(client, giver)["next_attempt"] is None
+    run(pool, at(6, 2))
+    audit = client.get("/api/score-history", headers=headers(giver)).json()
+    assert not any(r["day"] == 5 and r["action"] == "missed_assignment" for r in audit["entries"])

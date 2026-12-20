@@ -1,10 +1,7 @@
 """Private daily play. authenticate() holds the room lock through commit."""
 from contextlib import contextmanager
 from datetime import datetime
-import json
-import os
 import re
-from pathlib import Path
 import secrets
 from uuid import uuid4
 
@@ -12,38 +9,19 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import Engine, select
 from starlette.concurrency import run_in_threadpool
 
-from . import schemas as s, scoring
+from . import compensation, schemas as s, scoring
 from .auth import authenticate, engine, room_session
 from .clock import utc_now
+from .catalog import CATALOG
 from .photos import read_image
 from .notifications import notify, notify_recipient
 from .finale import final_view
 from .second_reviews import REVIEW_WINDOW, definitive_rating, review_rows, reviewable_missions
 from .tables import accounts, assignments, evidence, missions, notes, players, reports, second_reviews
+from .tables import compensation_missions as compensation_items
 from .moderation import gallery, image, review, visible_photos
 
 router = APIRouter(prefix="/api")
-def load_catalog():
-    root = Path(__file__).resolve().parents[2]
-    configured = os.getenv("MISSION_CATALOG")
-    if os.getenv("RENDER") == "true" and not configured:
-        raise RuntimeError("Set MISSION_CATALOG to the reviewed mission catalog on Render.")
-    path = root / (configured or "data/missions.example.json")
-    entries = json.loads(path.read_text(encoding="utf-8"))["missions"]
-    catalog = {entry["id"]: entry["text"] for entry in entries}
-    if configured and (
-        not 100 <= len(entries) <= 200 or len(catalog) != len(entries)
-        or any(entry.get("reviewed") is not True for entry in entries)
-        or any(not isinstance(prompt.get(lang), str) or not prompt[lang].strip()
-               for prompt in catalog.values() for lang in ("en", "es", "tr"))
-    ):
-        raise RuntimeError("MISSION_CATALOG requires 100–200 reviewed, unique EN/ES/TR missions.")
-    return catalog
-
-
-CATALOG = load_catalog()
-
-
 def mission_list(db, room, giver):
     return db.execute(select(missions).where(
         missions.c.room_id == room.id, missions.c.giver == giver
@@ -107,6 +85,27 @@ def second_review_view(db, room, me, inbox, day, now):
     return dict(review_requests=requests, review_results=results, assigned_reviews=pending)
 
 
+def compensation_view(db, room, me, day, now):
+    items = compensation_items.c
+    blocked = compensation.pending_reports(room.id)
+    own = db.execute(select(items.id, items.day, items.prompt, items.status, items.rating,
+                           items.review_deadline, (items.jpeg.is_not(None) & items.id.not_in(blocked)).label("has_photo"))
+                     .where(items.room_id == room.id, items.player_id == me.id, items.day <= (day or room.days))
+                     .order_by(items.day.desc(), items.source_day, items.slot))
+    missions = [s.CompensationMission(
+        id=m.id, day=m.day, prompt=m.prompt, status=m.status, rating=m.rating, has_photo=m.has_photo,
+        deadline=scoring.cutoff(room, m.day) if m.status == "offered" else
+            scoring.utc(m.review_deadline) if m.status == "submitted" and now < scoring.utc(m.review_deadline) else None) for m in own]
+    reviews = db.execute(compensation.reviewer_item(room.id, me.id, now).with_only_columns(
+        items.review_id, items.review_deadline, items.prompt).order_by(items.review_deadline))
+    checkpoint = compensation.final_checkpoint(room)
+    if day != room.days or now >= checkpoint or scoring.day_start(room, day) < compensation.activation(db):
+        checkpoint = None
+    return dict(compensation=missions, compensation_checkpoint=checkpoint,
+                compensation_reviews=[s.AnonymousReview(id=r.review_id, deadline=scoring.utc(r.review_deadline),
+                                                       prompt=r.prompt) for r in reviews])
+
+
 def play_view(db, room, me, now):
     day = scoring.advance(db, room, now)
     incoming = db.scalar(select(assignments.c.giver).where(
@@ -117,9 +116,11 @@ def play_view(db, room, me, now):
     photos = {m.id for m in sent + inbox if m.submitted_at}
     hidden = photos - set(db.scalars(visible_photos(room).where(evidence.c.mission_id.in_(photos))))
     available = bool(day) and not suspended(db, room, me.id) and scoring.can_offer(room, day, sent, today)
+    available = available and compensation.permits_ordinary_offer(db, room, me.id, day, today)
     choices = options(sent) if available else {}
     return s.Play(
         **second_review_view(db, room, me, inbox, day, now),
+        **compensation_view(db, room, me, day, now),
         finale=final_view(db, room, me, now) if not day else None,
         gallery=gallery(db, room, me, now), cases=review(db, room, me), hidden_photos=sorted(hidden),
         warnings=list(db.scalars(select(reports.c.reason).where(
@@ -173,7 +174,9 @@ def offer(body: s.Offer, identity=Depends(room_session), now: datetime = Depends
     with turn(pool, identity, now, body.day) as (db, room, me, day):
         sent = mission_list(db, room, me.id)
         today = [m for m in sent if m.day == day]
-        if suspended(db, room, me.id) or not scoring.can_offer(room, day, sent, today) or body.attempt != len(today) + 1:
+        if (suspended(db, room, me.id) or not scoring.can_offer(room, day, sent, today)
+                or not compensation.permits_ordinary_offer(db, room, me.id, day, today)
+                or body.attempt != len(today) + 1):
             raise HTTPException(409, "mission_blocked")
         if (body.catalog_id is None) == (body.custom is None):
             raise HTTPException(422, "invalid")

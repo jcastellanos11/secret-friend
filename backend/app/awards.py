@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from .schemas import Standing
 from .second_reviews import definitive_rating
-from .tables import evidence, missions, notes, reports, score_events, second_reviews
+from .tables import compensation_missions, evidence, missions, notes, reports, score_events, second_reviews
 
 
 def recognize(rows, senders, receivers, solvers, discovered, teasing, protected, incomplete_days):
@@ -94,6 +94,17 @@ def standings(db, room, scores, relationships, pairs, ballots, solvers, max_comp
             r.completed += 1
             if m.status == "rated":
                 manual[recipient].append(definitive_rating(m.rating, m.review_rating))
+    bonus_missions = db.execute(select(compensation_missions.c.id, compensation_missions.c.player_id,
+        compensation_missions.c.status, compensation_missions.c.rating).where(
+        compensation_missions.c.room_id == room.id, compensation_missions.c.jpeg.is_not(None),
+        compensation_missions.c.status.in_(["rated", "auto_rated"])))
+    for mission in bonus_missions:
+        p = mission.player_id
+        if p not in rows or ("photo", p, mission.id) in blocked:
+            continue
+        rows[p].completed += 1
+        if mission.status == "rated":
+            manual[p].append(mission.rating)
     for p, r in rows.items():
         r.notes = len(note_days[p])
         r.committed_days = len(note_days[p] & sent_days[p])

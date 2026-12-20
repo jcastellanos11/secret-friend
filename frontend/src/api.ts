@@ -46,7 +46,14 @@ export type Finale = {
   standings: Standing[] | null;
 };
 export type SecondReviewResult = {status: "pending" | "completed" | "expired"; rating: number | null; definitive: number; deadline: string | null};
+export type CompensationMission = {
+  id: string; day: number; prompt: Prompt; status: "offered" | "submitted" | "rated" | "auto_rated" | "expired";
+  deadline: string | null; rating: number | null; has_photo: boolean;
+};
 export type Play = {
+  compensation: CompensationMission[];
+  compensation_reviews: {id: string; prompt: Prompt; deadline: string}[];
+  compensation_checkpoint: string | null;
   review_requests: Record<string, string>;
   review_results: Record<string, SecondReviewResult>;
   assigned_reviews: {id: string; deadline: string; prompt: Prompt}[];

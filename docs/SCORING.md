@@ -13,7 +13,9 @@ All score events are authoritative on the server. Negative totals are allowed (p
 | Submitted mission not rated by its deadline (recipient) | +3 | Confirmed |
 | Submitted mission not rated after a full evaluation window (sender) | −2 | Confirmed |
 | No mission assigned in eligible day | −3 | Proposed amount |
-| No mission received in eligible day | +5 | Proposed amount |
+| No mission received | Historical +5 before activation | New days issue compensation missions instead |
+| Compensation mission evaluated | +1…+5 | No assignment or reviewer points |
+| Compensation photo still unevaluated at its deadline or no eligible reviewer | +3 | Valid evidence only |
 | Three ordinary rejections in one day (recipient) | −5 | Both penalized confirmed; amount proposed |
 | Three ordinary rejections in one day (sender) | −5 | Both penalized confirmed; amount proposed |
 | Accepted but unfinished / unanswered mission | 0 | Accepted unfinished confirmed; unanswered default |
@@ -25,7 +27,9 @@ All score events are authoritative on the server. Negative totals are allowed (p
 ## Eligibility and settlement defaults
 
 - Award assignment +1 for each valid mission when sent, including ordinary rejected missions. Reverse the point for substantiated misconduct, or a safety-cancelled mission pending review (restore only if cleared). This follows the user's per-mission reward but rejected-mission eligibility was not explicitly finalized.
-- No-mission daily events are assessed at the activity cutoff, only for active eligible relationships. Count valid assignments (including ordinary rejected ones), not safety-cancelled or void assignments. If no valid mission was received because of a protected cancellation, recipient qualifies for compensation; sender inactivity penalty applies only if responsible and had an opportunity to assign. Suppress penalties where moderation, suspension or an unresolved carryover blocked assignment throughout the day. No compensation for voluntary ordinary rejections. No stacking per missed mission.
+- Count valid ordinary assignments by their original assignment day, including ordinary declines and unfinished missions. Protected cancellations do not count. Each missing opportunity below three issues one compensation mission for the following day. On the final day a separate batch reserves missing opportunities six hours before activity cutoff, preserving the previous day's batch. A suspended relationship gets no recurring compensation.
+- The sender still loses 3 points for no duty assignment where responsible and eligible. Protected cancellations alone, suspension and a carryover blocking the whole assignment window waive the missed-assignment penalty. Final-day reservations that leave no assignment window also waive it. Historical +5 events remain in the ledger.
+- Compensation missions give no points for assignment and no penalty for expiration. Their rated completions contribute to completion and performance awards. Manual compensation ratings contribute to Creative Soul. Compensation missions never count as ordinary assignments, declines or committed days.
 - Triple rejection penalty is once per relationship/day per participant role. Protected declines and safety reports never count. Both participants may incur different penalties through their two roles on the same day.
 - Unrated-photo fallback is applied once per submitted mission at its individual deadline; no penalty for a mission without submitted evidence. If moderation prevents rating or the final cutoff shortens the 12-hour window, protect the sender from penalty and still give recipient fallback if evidence is valid.
 - A player can send 3 completed missions and have 2 rejected attempts, for 5 ordinary attempts, before the completion limit closes. If every valid attempt earns +1, maximum regular daily score is 21 (1 note + 5 assignments + 15 received mission points). A rejection-free perfect day earns 19. Earlier 19-point maximum estimates assumed no extra rejected attempts. Protected cancellations can require separate adjustments; do not use a hardcoded daily maximum for score validation.
@@ -36,7 +40,7 @@ A second reviewer receives no points. Only completed reviews affect points or th
 
 ## Example (7-day game)
 
-Player sends 6 notes, assigns 12 valid missions, receives mission ratings totaling 40, misses one assignment day (−3), receives none on one eligible day (+5), misses one evaluation (−2), has one triple-rejection penalty (−5), guesses correctly (+14), and is discovered (−14): 6+12+40−3+5−2−5+14−14 = **53 points**. Rating sum includes any auto-ratings received. This is a scoring illustration, not a complete event timeline.
+Player sends 6 notes, assigns 12 valid missions, receives mission ratings totaling 40, misses one assignment day (−3), misses one evaluation (−2), has one triple-rejection penalty (−5), guesses correctly (+14), and is discovered (−14): 6+12+40−3−2−5+14−14 = **48 points**. Rating sum includes any auto-ratings received. This is a scoring illustration, not a complete event timeline.
 
 ## Awards
 

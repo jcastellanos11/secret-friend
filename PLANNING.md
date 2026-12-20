@@ -87,6 +87,10 @@ Use the configured final-day activity cutoff for voting and meeting uploads. Fre
 - [x] Home hosts the daily gallery and the shortcut to the dedicated results view. Added award details, first-visit celebration, and photo enlargement.
 - [x] Production build, 12 frontend tests and static EN/ES/TR render checks passed. Interactive gallery and modal checks remain manual.
 
+## Compensation missions
+
+Revision `0010_compensation_missions` records when the new rule activates. The application generates system missions for daily shortages, reserves final-day opportunities and uses private anonymous photo evaluation. Previously settled +5 rewards remain in score history.
+
 ## P5 — Release verification
 
 Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a public API origin and Render allows exact frontend origins. Release still requires an approved catalog, private object storage integration, offline cleanup scheduling and hosted acceptance.

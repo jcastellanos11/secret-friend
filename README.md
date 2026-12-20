@@ -244,4 +244,12 @@ The gallery delays attribution while a photo is reviewable or under review. The 
 
 Revision `0009_second_reviews` adds the review table. Apply it before releasing the updated backend.
 
+## Compensation missions
+
+The **Compensation Missions** tab gives players a separate set of scoring opportunities when they received fewer than three valid ordinary offers. Ordinary rejections and unfinished offers count once, on their assignment day. Protected cancellations do not count. The old +5 reward remains in historical score events. The new rule starts on the first full room-local game day after revision `0010_compensation_missions` is applied. Apply the migration immediately before updating the API and restarting any settlement worker.
+
+Up to three missions are issued per qualifying day, for the next day. The final day's extra batch is reserved six hours before activity cutoff, or at midnight if the final window is shorter. The previous day's batch remains available. Valid photos earn 1–5 points from an anonymous evaluator, or +3 if the deadline elapses or nobody is eligible. A blocked photo cannot be evaluated. A report that is dismissed after the review deadline can still allow automatic evaluation before final activity closes. Pending reports at that cutoff receive no reward.
+
+Evidence is private to the uploader, the assigned evaluator and authorized moderation reviewers. It is purged with existing photo retention. Compensation completions count toward completion and performance awards. They do not affect ordinary mission limits, rejections or commitment statistics.
+
 See [Production deployment](DEPLOYMENT.md) for hosting configuration and remaining launch gates.

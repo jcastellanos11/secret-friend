@@ -6,10 +6,11 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import Engine, case, false, select
 
-from . import schemas as s, scoring
+from . import compensation, schemas as s, scoring
 from .auth import authenticate, engine, room_session
 from .clock import utc_now
 from .second_reviews import REVIEW_WINDOW, settle_reviews
+from .tables import compensation_missions as compensation_items
 from .tables import accounts, assignments, evidence, meeting_photos, missions, notes, players, reports, second_reviews, settlements
 
 router = APIRouter(prefix="/api")
@@ -123,6 +124,9 @@ def review_photo(rid: s.MissionId, identity=Depends(room_session), pool: Engine 
         mid = next((c.ref for c in queue(db, room, me) if c.id == rid and c.kind == "photo"), None)
         data = db.scalar(select(evidence.c.jpeg).where(evidence.c.mission_id == mid))
         if not data and mid:
+            data = db.scalar(select(compensation_items.c.jpeg).where(
+                compensation_items.c.room_id == room.id, compensation_items.c.id == mid))
+        if not data and mid:
             data = db.scalar(select(meeting_photos.c.jpeg).where(
                 meeting_photos.c.room_id == room.id, meeting_photos.c.id == mid))
     return image(data)
@@ -133,6 +137,11 @@ def photo_target(db, room, me, ref, now):
     private = visible_photos(room).where(missions.c.giver == me.id, missions.c.id == ref)
     mid = db.scalar(private) or db.scalar(published(room, me, now).where(evidence.c.photo_id == ref))
     if not mid:
+        item = db.execute(compensation.reviewer_item(room.id, me.id, now)
+            .where(compensation_items.c.review_id == ref)
+            .with_only_columns(compensation_items.c.id, compensation_items.c.player_id)).first()
+        if item:
+            return item.id, item.player_id
         return ref, db.scalar(meetings(room).with_only_columns(meeting_photos.c.uploader).where(
             meeting_photos.c.id == ref))
     subject = db.scalar(select(assignments.c.recipient).join(missions).where(
@@ -174,6 +183,12 @@ def report(body: s.Report, identity=Depends(room_session), pool: Engine = Depend
 
 
 def remove_photo(db, room, mid, now):
+    item = db.execute(select(compensation_items.c.status).where(
+        compensation_items.c.room_id == room.id, compensation_items.c.id == mid)).first()
+    if item:
+        db.execute(compensation_items.update().where(compensation_items.c.id == mid).values(
+            jpeg=None, status="expired" if item.status == "submitted" else item.status))
+        return
     if db.execute(meeting_photos.delete().where(
             meeting_photos.c.room_id == room.id, meeting_photos.c.id == mid)).rowcount:
         return
@@ -193,6 +208,11 @@ def withdraw(body: s.PhotoTarget, identity=Depends(room_session), pool: Engine =
         if db.execute(meeting_photos.delete().where(
                 meeting_photos.c.room_id == room.id, meeting_photos.c.id == body.id,
                 meeting_photos.c.uploader == me.id)).rowcount:
+            return
+        if db.scalar(select(compensation_items.c.id).where(
+                compensation_items.c.room_id == room.id, compensation_items.c.id == body.id,
+                compensation_items.c.player_id == me.id, compensation_items.c.jpeg.is_not(None))):
+            remove_photo(db, room, body.id, now)
             return
         if not db.scalar(select(missions.c.id).join(assignments).join(evidence).where(
                 missions.c.room_id == room.id, missions.c.id == body.id, assignments.c.recipient == me.id)):

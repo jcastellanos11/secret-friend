@@ -24,6 +24,7 @@ from .moderation import router as moderation_router
 from .notifications import router as notification_router
 from .score_history import router as score_history_router
 from .review_routes import router as second_review_router
+from .compensation_routes import router as compensation_router
 
 WRITE_LIMIT = 60
 
@@ -57,6 +58,7 @@ app.include_router(moderation_router)
 app.include_router(notification_router)
 app.include_router(score_history_router)
 app.include_router(second_review_router)
+app.include_router(compensation_router)
 attempts = Counter()
 window = 0
 

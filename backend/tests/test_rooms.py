@@ -73,6 +73,10 @@ def pool(original_pool):
             import_module("migrations.versions.0007_notifications").upgrade()
             import_module("migrations.versions.0008_mission_resolution").upgrade()
             import_module("migrations.versions.0009_second_reviews").upgrade()
+            import_module("migrations.versions.0010_compensation_missions").upgrade()
+        # Legacy gameplay fixtures exercise rooms active before rollout.
+        db.execute(sa.text("UPDATE compensation_config SET activated_at = :when"),
+                   {"when": "2099-01-01 00:00:00"})
     return original_pool
 
 

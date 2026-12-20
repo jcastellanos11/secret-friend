@@ -276,7 +276,20 @@ class Finale(BaseModel):
     standings: list[Standing] | None = None
 
 
+class CompensationMission(BaseModel):
+    id: str
+    day: int
+    prompt: Prompt
+    status: Literal["offered", "submitted", "rated", "auto_rated", "expired"]
+    deadline: datetime | None
+    rating: int | None
+    has_photo: bool
+
+
 class Play(BaseModel):
+    compensation: list[CompensationMission]
+    compensation_reviews: list[AnonymousReview]
+    compensation_checkpoint: datetime | None
     review_requests: dict[str, datetime]
     review_results: dict[str, SecondReviewResult]
     assigned_reviews: list[AnonymousReview]

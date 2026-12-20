@@ -414,3 +414,7 @@ main > .loading-slow {
 .second-review-section article { background: #fff; }
 .second-review-summary { padding: .65rem; border-radius: .75rem; }
 .second-review-summary dl { padding: .35rem 0 0; background: transparent; }
+
+.compensation-tab, .compensation-section { background: #fff4d6; color: #805a16; }
+.card .compensation-tab[aria-pressed="true"] { background: #805a16; color: white; }
+.compensation-section article { background: white; }

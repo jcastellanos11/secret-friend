@@ -205,7 +205,12 @@ function App() {
       ...(play.assigned_reviews ?? []).map(review => review.deadline),
       ...Object.values(play.review_results ?? {}).flatMap(review => review.deadline ? [review.deadline] : []),
     ].map(Date.parse);
-    const delay = Math.min(Date.parse(boundary), ...deadlines, ...reviewDeadlines) - Date.now();
+    const compensationDeadlines = [
+      ...(play.compensation_checkpoint ? [play.compensation_checkpoint] : []),
+      ...(play.compensation ?? []).flatMap(m => m.deadline ? [m.deadline] : []),
+      ...(play.compensation_reviews ?? []).map(review => review.deadline),
+    ].map(Date.parse);
+    const delay = Math.min(Date.parse(boundary), ...deadlines, ...reviewDeadlines, ...compensationDeadlines) - Date.now();
     if (delay <= 0) return;
     const timer = window.setTimeout(() => action("me"), Math.min(delay + 500, 2_147_483_647));
     return () => window.clearTimeout(timer);

@@ -15,7 +15,7 @@ from .tables import missions, players, score_events
 router = APIRouter(prefix="/api")
 ScoreAction = Literal["note", "assign", "rating", "automatic_rating", "missed_rating",
                       "no_mission", "missed_assignment", "triple", "reverse", "restore",
-                      "solver", "discovered", "rating_adjustment", "second_review",
+                      "solver", "discovered", "rating_adjustment", "second_review", "compensation_rate", "compensation_auto",
                       "day1_game_incident_compensation", "other"]
 
 
@@ -40,7 +40,7 @@ def action_for(event, automatically_rated):
     if kind == "rate":
         return "automatic_rating" if ref in automatically_rated else "rating"
     if kind in {"note", "assign", "missed_rating", "no_mission", "missed_assignment", "triple",
-                "reverse", "restore", "solver", "discovered", "rating_adjustment", "second_review"}:
+                "reverse", "restore", "solver", "discovered", "rating_adjustment", "second_review", "compensation_rate", "compensation_auto"}:
         return kind
     return "other"
 

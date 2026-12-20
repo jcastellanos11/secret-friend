@@ -6,14 +6,14 @@ export function ScoringGuide({days}: {days: number}) {
   const groups = [
     {key: "positivePoints", tone: "positive", rows: [
       ["pointsNote", "+1"], ["pointsAssign", "+1"], ["pointsRating", "+1–5"],
-      ["pointsAuto", "+3"], ["pointsNoMission", "+5"], ["pointsCorrect", "+" + identityPoints],
+      ["pointsAuto", "+3"], ["pointsCompensationRated", "+1–5"], ["pointsCompensationAuto", "+3"], ["pointsCorrect", "+" + identityPoints],
     ]},
     {key: "pointPenalties", tone: "negative", rows: [
       ["pointsNoAssignment", "−3"], ["pointsMissedRating", "−2"], ["pointsTriple", "−5"],
       ["pointsReversal", "−1"], ["pointsDiscovered", "−" + identityPoints],
     ]},
     {key: "neutralPoints", tone: "neutral", rows: [
-      ["pointsSafety", "0"], ["pointsUnfinished", "0"], ["pointsNoGuess", "0"], ["pointsExtras", "0"],
+      ["pointsCompensationAssignment", "0"], ["pointsSafety", "0"], ["pointsUnfinished", "0"], ["pointsNoGuess", "0"], ["pointsExtras", "0"],
     ]},
   ];
   return <details className="panel">
