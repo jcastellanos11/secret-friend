@@ -731,8 +731,8 @@ def test_second_review_anonymity_rounding_and_score(client, pair, pool, monkeypa
     assert sum(item["kind"] == "second_review_assigned" for item in notifications(reviewer)) == 1
     assert sum(item["kind"] == "second_review_resolved" for item in notifications(recipient)) == 1
     at(2, 21)
-    assert not play(client, reviewer)["gallery"]
-    assert play(client, recipient)["gallery"]
+    assert play(client, reviewer)["gallery"] == play(client, recipient)["gallery"]
+    assert len(play(client, reviewer)["gallery"]) == 1
     at(6, 17)
     standings = play(client, recipient)["finale"]["standings"]
     player_id = me(client, recipient)["me"]
@@ -779,18 +779,6 @@ def test_second_review_request_window_and_no_candidate(client, pair, monkeypatch
     at(2, 12)
     assert post(client, recipient, "second-reviews/request", id=mid).json() == {"detail": "secondReviewUnavailable"}
     assert not play(client, reviewer)["assigned_reviews"]
-
-
-def test_second_review_photo_hidden_from_gallery_during_request_window(client, pair):
-    giver, recipient, reviewer = pair
-    at(2, 20)
-    mid = offer(client, giver)
-    submit(client, recipient, mid)
-    assert post(client, giver, "rate", id=mid, rating=4).status_code == 204
-    at(2, 21)
-    assert not play(client, reviewer)["gallery"]
-    at(3, 8)
-    assert play(client, reviewer)["gallery"]
 
 
 def test_game_incident_compensation_counts_only_as_points(client, pair, pool):
@@ -950,9 +938,21 @@ def test_compensation_report_blocks_photo_and_removes_unrated_reward(client, pai
     mission, *_ = play(client, recipient)["compensation"]
     reviewer_id = me(client, reviewer)["me"]
     monkeypatch.setattr("app.compensation_routes.choice", lambda _: reviewer_id)
+    at(3, 20)
     assert upload_compensation(client, recipient, mission["id"]).status_code == 204
     review, = play(client, reviewer)["compensation_reviews"]
-    assert post(client, reviewer, "reports", kind="photo", ref=review["id"]).status_code == 204
+    assert client.get("/api/gallery", headers=headers(giver)).json() == []
+    at(3, 21)
+    photo, = client.get("/api/gallery", headers=headers(giver)).json()
+    assert photo["day"] == 2 and photo["id"] not in (mission["id"], review["id"])
+    path = "/api/gallery/" + photo["id"]
+    for member in (giver, recipient, reviewer):
+        assert client.get("/api/gallery", headers=headers(member)).json() == [photo]
+        assert client.get(path, headers=headers(member)).status_code == 200
+    assert client.get("/api/compensation-evidence/" + review["id"], headers=headers(giver)).status_code == 404
+    assert post(client, giver, "reports", kind="photo", ref=photo["id"]).status_code == 204
+    assert client.get(path, headers=headers(reviewer)).status_code == 404
+    assert client.get("/api/gallery", headers=headers(recipient)).json() == []
     assert client.get("/api/compensation-evidence/" + review["id"], headers=headers(reviewer)).status_code == 404
     assert post(client, reviewer, "compensation-evaluate", id=review["id"], rating=5).status_code == 404
     assert post(client, recipient, "withdraw", id=mission["id"]).status_code == 204
@@ -979,9 +979,9 @@ def test_compensation_final_short_day_does_not_penalize_reserved_sender(client, 
     assert not any(r["day"] == 5 and r["action"] == "missed_assignment" for r in audit["entries"])
 
 
-def test_gallery_reconciles_closed_day_with_24_ratings_and_3_pending(client, pool, monkeypatch):
+def test_gallery_publishes_all_27_closed_day_photos_to_all_members(client, pool, monkeypatch):
     from uuid import uuid4
-    from app.tables import assignments, evidence, missions
+    from app.tables import assignments, evidence, missions, second_reviews
 
     monkeypatch.setitem(SETTINGS, "capacity", 9)
     keys, _ = lobby(client, 9)
@@ -990,53 +990,73 @@ def test_gallery_reconciles_closed_day_with_24_ratings_and_3_pending(client, poo
     ids = [me(client, key)["me"] for key in keys]
     room_id = keys[0]["room_id"]
 
-    def instant(hour):
-        return datetime(2030, 1, 3, hour, tzinfo=timezone.utc)
+    def instant(hour, date=3):
+        return datetime(2030, 1, date, hour, tzinfo=timezone.utc)
 
+    expected = set()
     submitted = []
+    review_id = uuid4().hex
+    next_day_photo = uuid4().hex
     with pool.begin() as db:
         pairs = db.execute(select(assignments).where(assignments.c.room_id == room_id)).all()
         for index, assignment in enumerate(pairs):
             for attempt in range(1, 4):
                 mid, photo_id = uuid4().hex, uuid4().hex
                 awaiting = attempt == 3 and index in (0, 1, 2)
-                early = index == 0 and not awaiting
+                carried = index == 0 and attempt == 1
                 db.execute(missions.insert().values(
-                    id=mid, room_id=room_id, giver=assignment.giver, day=2, attempt=attempt,
+                    id=mid, room_id=room_id, giver=assignment.giver, day=1 if carried else 2, attempt=attempt,
                     prompt={"custom": "Private mission"}, status="submitted" if awaiting else "rated",
-                    rating=None if awaiting else 4, created_at=instant(7),
-                    submitted_at=instant(20 if awaiting else 7 if early else 16),
-                    rated_at=None if awaiting else instant(8 if early else 17),
-                    resolved_at=None if awaiting else instant(8 if early else 17)))
+                    rating=None if awaiting else 4, created_at=instant(20, date=2) if carried else instant(15),
+                    submitted_at=instant(20 if awaiting else 7 if carried else 16),
+                    rated_at=None if awaiting else instant(17), resolved_at=None if awaiting else instant(17)))
                 db.execute(evidence.insert().values(mission_id=mid, photo_id=photo_id, jpeg=jpeg()))
+                expected.add(photo_id)
+                if carried:
+                    reviewer = next(player for player in ids if player not in (assignment.giver, assignment.recipient))
+                    db.execute(second_reviews.insert().values(id=review_id, room_id=room_id,
+                        mission_id=mid, reviewer=reviewer, deadline=instant(5, date=4), status="pending"))
                 if awaiting:
                     submitted.append((mid, photo_id, keys[ids.index(assignment.giver)]))
+        mid = uuid4().hex
+        db.execute(missions.insert().values(id=mid, room_id=room_id, giver=pairs[-1].giver,
+            day=2, attempt=4, prompt={"custom": "Private mission"}, status="rated", rating=4,
+            created_at=instant(20), submitted_at=instant(21), rated_at=instant(22), resolved_at=instant(22)))
+        db.execute(evidence.insert().values(mission_id=mid, photo_id=next_day_photo, jpeg=jpeg()))
 
     def gallery(key):
         response = client.get("/api/gallery", headers=headers(key))
         assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
         photos = response.json()
-        assert all(row["day"] == 2 and set(row) == {"id", "day", "nickname", "avatar"} for row in photos)
+        assert all(set(row) == {"id", "day", "nickname", "avatar"} for row in photos)
         return photos
 
+    at(3, 20)
+    assert gallery(keys[0]) == []
     at(3, 21)
     initial = gallery(keys[0])
-    assert len(initial) == 2 and len({photo["nickname"] for photo in initial}) == 1
+    assert len(initial) == 27 and {photo["id"] for photo in initial} == expected
+    assert {photo["day"] for photo in initial} == {2}
     assert all(gallery(key) == initial for key in keys)
+    for key in keys[:3]:
+        assert gallery(key) == play(client, key)["gallery"]
+        for row in initial:
+            response = client.get("/api/gallery/" + row["id"], headers=headers(key))
+            assert response.status_code == 200 and response.headers["content-type"] == "image/jpeg"
+    path = "/api/gallery/" + initial[0]["id"]
+    assert client.get(path, headers={"X-Room-Id": room_id}).status_code == 401
+    assert client.get(path, headers=headers(keys[0]) | {"X-Room-Id": uuid4().hex}).status_code == 403
+    assert client.get("/api/gallery/" + review_id, headers=headers(keys[0])).status_code == 404
 
-    at(4, 5)
-    assert len(gallery(keys[0])) == 24
-    assert client.get("/api/gallery/" + submitted[0][1], headers=headers(keys[0])).status_code == 404
     at(4, 6)
-    mid, pid, giver = submitted[0]
+    mid, _, giver = submitted[0]
     assert post(client, giver, "rate", id=mid, rating=5).status_code == 204
-    assert len(gallery(keys[0])) == 24  # A late manual rating still gets a blind-review window.
-    at(4, 8)
-    assert len(gallery(keys[0])) == 26  # The two unrated photos received automatic ratings.
-    at(4, 18)
-    refreshed = gallery(keys[0])
-    assert len(refreshed) == 27 and pid in {photo["id"] for photo in refreshed}
-    assert refreshed == play(client, keys[0])["gallery"]
+    assert gallery(keys[0]) == initial
+    run(pool, at(4, 8))
+    assert gallery(keys[0]) == initial
+    at(4, 21)
+    assert gallery(keys[0])[:27] == initial
+    assert [(photo["day"], photo["id"]) for photo in gallery(keys[0])[27:]] == [(3, next_day_photo)]
 
 
 def test_gallery_accepts_legacy_rating_without_timestamp(client, pair, pool):

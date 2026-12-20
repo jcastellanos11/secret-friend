@@ -1,17 +1,18 @@
 """Room-only gallery and safety review. All changes use the gameplay room lock."""
 from datetime import datetime
+from hashlib import sha256
 import re
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import Engine, case, false, select
+from sqlalchemy import Engine, case, func, select
 
 from . import compensation, schemas as s, scoring
 from .auth import authenticate, engine, room_session
 from .clock import utc_now
-from .second_reviews import REVIEW_WINDOW, settle_reviews
+from .second_reviews import settle_reviews
 from .tables import compensation_missions as compensation_items
-from .tables import accounts, assignments, evidence, meeting_photos, missions, notes, players, reports, second_reviews, settlements
+from .tables import accounts, assignments, evidence, meeting_photos, missions, notes, players, reports
 
 router = APIRouter(prefix="/api")
 
@@ -23,26 +24,39 @@ def visible_photos(room):
         missions.c.room_id == room.id, evidence.c.mission_id.not_in(pending))
 
 
-def photo_day(room):
-    # A carried mission belongs to the gallery day on which its photo was submitted.
-    return case(*[(missions.c.submitted_at < scoring.cutoff(room, day), day)
-                  for day in range(1, room.days + 1)], else_=missions.c.day)
+def closed_day(room, now):
+    if not room.drawn_at or now >= scoring.expires(room):
+        return 0
+    return next((day for day in range(room.days, 0, -1) if now >= scoring.cutoff(room, day)), 0)
 
 
-def published(room, me, now):
-    reviews = select(second_reviews.c.mission_id).where(second_reviews.c.room_id == room.id)
-    hidden_reviews = reviews.where((second_reviews.c.status == "pending") | (second_reviews.c.reviewer == me.id))
-    # Delay attributed publication while a photo can still be sent for blind review.
-    reviewable = ((missions.c.status == "rated") & missions.c.rated_at.is_not(None)
-                  & (missions.c.rated_at > now - REVIEW_WINDOW)
-                  & missions.c.id.not_in(reviews) & ~assignments.c.suspended)
-    if now >= scoring.cutoff(room, room.days):
-        reviewable = false()
-    released = select(settlements.c.day).where(settlements.c.room_id == room.id)
+def published(room, day):
     return (visible_photos(room).join(assignments).join(players, players.c.id == assignments.c.recipient)
-            .where(photo_day(room).in_(released), missions.c.status.in_(["rated", "auto_rated"]),
-                   missions.c.id.not_in(hidden_reviews), ~reviewable,
-                   players.c.expelled_at.is_(None), evidence.c.photo_id.is_not(None)))
+            .where(missions.c.submitted_at >= scoring.day_start(room, 1),
+                   missions.c.submitted_at < scoring.cutoff(room, day),
+                   players.c.expelled_at.is_(None), evidence.c.photo_id.is_not(None),
+                   func.length(evidence.c.jpeg) > 0))
+
+
+def published_compensation(room, day):
+    item = compensation_items.c
+    # Uploads can only occur on the item's designated local day. The stored review
+    # deadline can be shortened at final cutoff and is not a submission timestamp.
+    return select(item.id, item.day, item.player_id, players.c.nickname, players.c.avatar).select_from(
+        compensation_items.join(players, players.c.id == item.player_id)).where(
+        item.room_id == room.id, item.day <= day, players.c.expelled_at.is_(None),
+        func.length(item.jpeg) > 0, item.id.not_in(compensation.pending_reports(room.id)))
+
+
+def compensation_gallery_id(item_id):
+    # Use a separate, stable ID without exposing the owner's mission or review ID.
+    return sha256(f"compensation-gallery:{item_id}".encode()).hexdigest()[:32]
+
+
+def compensation_gallery_target(db, room, day, pid):
+    for row in db.execute(published_compensation(room, day)):
+        if compensation_gallery_id(row.id) == pid:
+            return row
 
 
 def meetings(room):
@@ -54,11 +68,20 @@ def meetings(room):
         meeting_photos.c.id.not_in(pending))
 
 
-def gallery(db, room, me, now):
-    query = published(room, me, now).with_only_columns(
-        evidence.c.photo_id.label("id"), photo_day(room).label("day"), players.c.nickname, players.c.avatar
-    ).order_by("day", evidence.c.photo_id)
-    photos = list(db.execute(query).mappings())
+def gallery(db, room, now):
+    if now >= scoring.expires(room):
+        return []
+    day = closed_day(room, now)
+    photos = []
+    if day:
+        photo_day = case(*[(missions.c.submitted_at < scoring.cutoff(room, number), number)
+                           for number in range(1, day + 1)])
+        query = published(room, day).with_only_columns(
+            evidence.c.photo_id.label("id"), photo_day.label("day"), players.c.nickname, players.c.avatar)
+        photos.extend(dict(row) for row in db.execute(query).mappings())
+        photos.extend(dict(id=compensation_gallery_id(p.id), day=p.day, nickname=p.nickname, avatar=p.avatar)
+                      for p in db.execute(published_compensation(room, day)))
+        photos.sort(key=lambda p: (p["day"], p["id"]))
     for p in db.execute(meetings(room).order_by(meeting_photos.c.id)):
         photos.append(dict(id=p.id, day=None, nickname=p.nickname, avatar=p.avatar))
     return photos
@@ -105,23 +128,26 @@ def image(data):
 def gallery_items(identity=Depends(room_session), pool: Engine = Depends(engine),
                   now: datetime = Depends(utc_now)) -> list[s.GalleryPhoto]:
     with pool.begin() as db:
-        room, me = authenticate(db, identity)
-        scoring.advance(db, room, now)
-        return [s.GalleryPhoto.model_validate(row) for row in gallery(db, room, me, now)]
+        room, _ = authenticate(db, identity)
+        return [s.GalleryPhoto.model_validate(row) for row in gallery(db, room, now)]
 
 
 @router.get("/gallery/{pid}", response_class=Response)
 def gallery_photo(pid: s.MissionId, identity=Depends(room_session), pool: Engine = Depends(engine),
                   now: datetime = Depends(utc_now)):
     with pool.begin() as db:
-        room, me = authenticate(db, identity)
-        scoring.advance(db, room, now)
-        mid = db.scalar(published(room, me, now).where(evidence.c.photo_id == pid))
-        if mid:
-            data = db.scalar(select(evidence.c.jpeg).where(evidence.c.mission_id == mid))
-        else:
-            data = db.scalar(meetings(room).with_only_columns(meeting_photos.c.jpeg).where(
-                meeting_photos.c.id == pid))
+        room, _ = authenticate(db, identity)
+        if now >= scoring.expires(room):
+            raise HTTPException(404, "not_found")
+        day = closed_day(room, now)
+        if day:
+            data = db.scalar(published(room, day).with_only_columns(evidence.c.jpeg).where(evidence.c.photo_id == pid))
+            if data:
+                return image(data)
+            item = compensation_gallery_target(db, room, day, pid)
+            if item:
+                return image(db.scalar(select(compensation_items.c.jpeg).where(compensation_items.c.id == item.id)))
+        data = db.scalar(meetings(room).with_only_columns(meeting_photos.c.jpeg).where(meeting_photos.c.id == pid))
     return image(data)
 
 
@@ -145,7 +171,14 @@ def review_photo(rid: s.MissionId, identity=Depends(room_session), pool: Engine 
 def photo_target(db, room, me, ref, now):
     # A private mission reference is only usable by the giver.
     private = visible_photos(room).where(missions.c.giver == me.id, missions.c.id == ref)
-    mid = db.scalar(private) or db.scalar(published(room, me, now).where(evidence.c.photo_id == ref))
+    mid = db.scalar(private)
+    day = closed_day(room, now)
+    if not mid and day:
+        mid = db.scalar(published(room, day).where(evidence.c.photo_id == ref))
+        if not mid:
+            item = compensation_gallery_target(db, room, day, ref)
+            if item:
+                return item.id, item.player_id
     if not mid:
         item = db.execute(compensation.reviewer_item(room.id, me.id, now)
             .where(compensation_items.c.review_id == ref)

@@ -122,7 +122,7 @@ def play_view(db, room, me, now):
         **second_review_view(db, room, me, inbox, day, now),
         **compensation_view(db, room, me, day, now),
         finale=final_view(db, room, me, now) if not day else None,
-        gallery=gallery(db, room, me, now), cases=review(db, room, me), hidden_photos=sorted(hidden),
+        gallery=gallery(db, room, now), cases=review(db, room, me), hidden_photos=sorted(hidden),
         warnings=list(db.scalars(select(reports.c.reason).where(
             reports.c.room_id == room.id, reports.c.subject == me.id, reports.c.action == "warn"))),
         day=day, cutoff=scoring.cutoff(room, day or room.days),

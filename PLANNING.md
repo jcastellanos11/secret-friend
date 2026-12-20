@@ -91,6 +91,11 @@ Use the configured final-day activity cutoff for voting and meeting uploads. Fre
 
 Revision `0010_compensation_missions` records when the new rule activates. The application generates system missions for daily shortages, reserves final-day opportunities and uses private anonymous photo evaluation. Previously settled +5 rewards remain in score history.
 
+### Daily gallery follow-up
+
+- [x] Closed-day gallery entries are shared across active room members and include valid ordinary and compensation evidence regardless of ratings or reviews. Dates use the room's local submission day.
+- [x] Isolated tests verified a 27-photo Day 2 fixture across multiple viewers, compensation evidence, cross-room access and moderation. Targeted backend tests, frontend tests and the production build passed. Hosted verification for room `8XE4T7` remains pending.
+
 ## P5 — Release verification
 
 Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a public API origin and Render allows exact frontend origins. Release still requires an approved catalog, private object storage integration, offline cleanup scheduling and hosted acceptance.

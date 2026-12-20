@@ -5,6 +5,7 @@ import { useContext, useEffect, useState } from "react";
 import { localTime } from "./Finale";
 import i18next from "i18next";
 import { apiUrl, request, restoreSession, type Play } from "./api";
+import { loadGalleryPhoto, photoError } from "./galleryPhotos";
 
 const t = (key: string) => i18next.t(key);
 export type Action = (path: string, body?: object, indicator?: string) => void | Promise<void>;
@@ -13,32 +14,43 @@ export function Photo({ id, roomId, auto, enlarge, source = "evidence" }: {sourc
   const [large, setLarge] = useState(false);
   const [show, setShow] = useState(auto);
   const [url, setUrl] = useState("");
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState("");
+  const [retry, setRetry] = useState(0);
   const pending = show && !url && !failed;
   const slow = useSlowRequest(pending);
   useEffect(() => {
     if (!show) return;
     const controller = new AbortController();
     let objectUrl: string | undefined;
+    const fetchPhoto = () => fetch(apiUrl("/api/" + source + "/" + id), {
+      headers: {Authorization: "Bearer " + restoreSession(), "X-Room-Id": roomId},
+      cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
+    });
     async function load() {
-      const response = await fetch(apiUrl("/api/" + source + "/" + id), {
-        headers: {Authorization: "Bearer " + restoreSession(), "X-Room-Id": roomId},
-        cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
-      });
-      if (!response.ok) throw new Error();
-      const blob = await response.blob();
+      const blob = source === "gallery" ? await loadGalleryPhoto(fetchPhoto, controller.signal) :
+        await fetchPhoto().then(response => {
+          if (!response.ok) throw new Error(photoError(response.status));
+          return response.blob();
+        });
       if (!controller.signal.aborted) {
         objectUrl = URL.createObjectURL(blob);
         setUrl(objectUrl);
       }
     }
-    load().catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    load().catch(error => {
+      if (!controller.signal.aborted) setFailed(
+        ["unauthorized", "forbidden", "not_found", "limited"].includes(error.message) ? error.message : "unavailable");
+    });
     return () => {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [id, roomId, show, source]);
-  if (failed) return <p role="alert">{t("not_found")}</p>;
+  }, [id, roomId, show, source, retry]);
+  if (failed) return <>
+    <p role="alert">{t(failed)}</p>
+    {(failed === "limited" || failed === "unavailable") &&
+      <button type="button" onClick={() => { setFailed(""); setRetry(retry + 1); }}>{t("tryAgain")}</button>}
+  </>;
   if (auto && pending) return <LoadingStatus slow={slow} />;
   if (!show || pending) return <>
     <LoadingButton type="button" pending={pending} onClick={() => setShow(true)}>{t("showPhoto")}</LoadingButton>
@@ -130,8 +142,10 @@ export function Gallery({play, roomId, nickname, action, album, timezone}: {
       try {
         const photos = await request<Play["gallery"]>("gallery", undefined, restoreSession(), roomId);
         if (!disposed) setSnapshot({roomId, base, photos});
-      } catch {
-        // Retain the current gallery if a background refresh fails.
+      } catch (error) {
+        if (!disposed && error instanceof Error && ["unauthorized", "forbidden"].includes(error.message)) {
+          setSnapshot({roomId, base, photos: []});
+        }
       } finally {
         pending = false;
       }
@@ -179,7 +193,7 @@ export function Gallery({play, roomId, nickname, action, album, timezone}: {
           </button>)}
         </div>
         <div className="gallery-grid">
-        {gallery.filter(p => p.day === selected).map(p => <figure className="panel" key={p.id}>
+        {gallery.filter(p => p.day === selected).map(p => <figure className="panel" key={roomId + p.id}>
           <figcaption className="font-semibold">{p.avatar} {p.nickname}</figcaption>
           <Photo source="gallery" id={p.id} roomId={roomId} auto enlarge />
           {p.nickname !== nickname ? <Report kind="photo" target={p.id} action={action} /> :

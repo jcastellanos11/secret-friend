@@ -91,7 +91,7 @@ const labels: Record<string, [string, string, string]> = {
   saveAvatar: ["Save avatar", "Guardar avatar", "Avatarı kaydet"],
   accountSettings: ["Account settings", "Ajustes de la cuenta", "Hesap ayarları"],
   gallery: ["Daily gallery", "Galería diaria", "Günlük galeri"],
-  galleryHelp: ["Photos appear after the day closes, once evaluated and cleared for sharing.", "Las fotos aparecen después del cierre del día, cuando se han evaluado y se pueden compartir.", "Fotoğraflar gün kapandıktan sonra değerlendirilip paylaşılabilir olduğunda görünür."],
+  galleryHelp: ["Photos appear after the day they were submitted closes.", "Las fotos aparecen cuando termina el día en que se enviaron.", "Fotoğraflar gönderildikleri oyun günü sona erince görünür."],
   retention: ["Room members see your photo, name and avatar after the day closes. Photos are deleted 30 days after the scheduled reveal.", "Al cerrar el día la sala verá tu foto, nombre y avatar. Las fotos se borran 30 días después de la revelación prevista.", "Günün sonunda oda üyeleri fotoğrafını, adını ve avatarını görür. Fotoğraflar planlanan açıklama tarihinden 30 gün sonra silinir."],
   photoHidden: ["Photo unavailable", "Foto no disponible", "Fotoğraf kullanılamıyor"],
   withdraw: ["Delete my photo", "Eliminar mi foto", "Fotoğrafımı sil"],
@@ -474,6 +474,7 @@ const labels: Record<string, [string, string, string]> = {
   forbidden: ["You cannot do that.", "No tienes permiso.", "Bu işlem için yetkin yok."],
   limited: ["Too many attempts. Wait a minute.", "Demasiados intentos. Espera un minuto.", "Çok fazla deneme. Bir dakika bekle."],
   unavailable: ["Connection failed. Try again.", "Falló la conexión. Vuelve a intentarlo.", "Bağlantı kurulamadı. Tekrar dene."],
+  tryAgain: ["Try again", "Volver a intentar", "Tekrar dene"],
 };
 
 function language(index: number) {
