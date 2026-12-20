@@ -120,7 +120,7 @@ function Carousel({photos, cache, action, nickname, write}: {
         <div className="gallery-caption">{caption}{controls}</div>
       </div>
     </Dialog>}
-    {photo.nickname !== nickname ? <Report kind="photo" target={id} action={action} key={id} /> :
+    {photo.nickname !== nickname ? <Report kind="photo" target={id} action={action} key={`photo-report:${id}`} /> :
       photo.day === null && <ConfirmButton label={t("withdraw")} consequence={t("confirmMeetingDelete")} tone="danger"
         execute={() => action("withdraw", {id}, "withdraw:" + id)} />}
     <PhotoSocial key={id} photo={photo} write={write} action={action} />
