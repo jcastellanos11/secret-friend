@@ -50,6 +50,13 @@ export type CompensationMission = {
   id: string; day: number; prompt: Prompt; status: "offered" | "submitted" | "rated" | "auto_rated" | "expired";
   deadline: string | null; rating: number | null; has_photo: boolean;
 };
+export type GalleryReaction = "angry" | "sick" | "heart" | "laugh" | "confused";
+export type GalleryInteractions = {
+  counts: Partial<Record<GalleryReaction, number>>;
+  reaction: GalleryReaction | null;
+  comments: {id: string; body: string; own: boolean}[];
+};
+export type GalleryEntry = Player & {id: string; day: number | null} & GalleryInteractions;
 export type Play = {
   compensation: CompensationMission[];
   compensation_reviews: {id: string; prompt: Prompt; deadline: string}[];
@@ -59,7 +66,7 @@ export type Play = {
   assigned_reviews: {id: string; deadline: string; prompt: Prompt}[];
   finale: Finale | null;
   gallery: (Player & {id: string; day: number | null})[];
-  cases: {id: string; kind: "mission" | "note" | "photo"; content: Prompt; reason: string}[] | null;
+  cases: {id: string; kind: "mission" | "note" | "photo" | "comment"; content: Prompt; reason: string}[] | null;
   warnings: string[];
   hidden_photos: string[];
   day: number; cutoff: string; score: number; sent_note: boolean;

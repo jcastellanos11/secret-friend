@@ -163,7 +163,7 @@ reports = sa.Table(
     sa.ForeignKeyConstraint(["room_id", "reviewer"], ["players.room_id", "players.id"]),
     sa.UniqueConstraint("room_id", "reporter", "kind", "ref"),
     sa.CheckConstraint("reporter <> subject AND reviewer <> subject AND reviewer <> reporter"),
-    sa.CheckConstraint("kind IN ('photo','mission','note')"),
+    sa.CheckConstraint("kind IN ('photo','mission','note','comment')", name="reports_kind_check"),
     sa.CheckConstraint("action IN ('dismiss','remove','warn','expel')"),
 )
 
@@ -267,4 +267,27 @@ compensation_missions = sa.Table(
     sa.CheckConstraint("status IN ('offered','submitted','rated','auto_rated','expired')"),
     sa.CheckConstraint("rating BETWEEN 1 AND 5"),
     sa.CheckConstraint("(rating IS NOT NULL) = (status IN ('rated','auto_rated'))"),
+)
+
+gallery_reactions = sa.Table(
+    "gallery_reactions", metadata,
+    sa.Column("room_id", sa.String(32), primary_key=True),
+    sa.Column("photo_id", sa.String(32), primary_key=True),
+    sa.Column("author_id", sa.String(32), primary_key=True),
+    sa.Column("reaction", sa.String(10), nullable=False),
+    sa.ForeignKeyConstraint(["room_id", "author_id"], ["players.room_id", "players.id"]),
+    sa.CheckConstraint("reaction IN ('angry','sick','heart','laugh','confused')"),
+)
+
+gallery_comments = sa.Table(
+    "gallery_comments", metadata,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("room_id", sa.String(32), nullable=False),
+    sa.Column("photo_id", sa.String(32), nullable=False),
+    sa.Column("author_id", sa.String(32), nullable=False),
+    sa.Column("body", sa.Text, nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.ForeignKeyConstraint(["room_id", "author_id"], ["players.room_id", "players.id"]),
+    sa.CheckConstraint("length(body) BETWEEN 1 AND 300"),
+    sa.Index("gallery_comments_photo", "room_id", "photo_id", "created_at"),
 )

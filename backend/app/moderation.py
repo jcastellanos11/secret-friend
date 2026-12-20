@@ -12,7 +12,8 @@ from .auth import authenticate, engine, room_session
 from .clock import utc_now
 from .second_reviews import settle_reviews
 from .tables import compensation_missions as compensation_items
-from .tables import accounts, assignments, evidence, meeting_photos, missions, notes, players, reports
+from .tables import (accounts, assignments, evidence, gallery_comments, gallery_reactions,
+                     meeting_photos, missions, notes, players, reports)
 
 router = APIRouter(prefix="/api")
 
@@ -87,13 +88,29 @@ def gallery(db, room, now):
     return photos
 
 
+def gallery_source(db, room, now, pid):
+    if now >= scoring.expires(room):
+        return None
+    day = closed_day(room, now)
+    if day:
+        if mid := db.scalar(published(room, day).where(evidence.c.photo_id == pid)):
+            return evidence.c.jpeg, evidence.c.mission_id == mid
+        if item := compensation_gallery_target(db, room, day, pid):
+            return compensation_items.c.jpeg, compensation_items.c.id == item.id
+    if db.scalar(meetings(room).with_only_columns(meeting_photos.c.id).where(meeting_photos.c.id == pid)):
+        return meeting_photos.c.jpeg, meeting_photos.c.id == pid
+    return None
+
+
 def queue(db, room, me):
     if me.role not in ("host", "moderator"):
         return []
     host = db.scalar(select(players.c.id).where(
         players.c.room_id == room.id, players.c.role == "host", players.c.expelled_at.is_(None)))
     pending = db.execute(select(reports).where(
-        reports.c.room_id == room.id, reports.c.action.is_(None)).order_by(reports.c.created_at))
+        reports.c.room_id == room.id, reports.c.action.is_(None),
+        (reports.c.kind != "comment") | reports.c.ref.in_(select(gallery_comments.c.id).where(
+            gallery_comments.c.room_id == room.id))).order_by(reports.c.created_at))
     return [case for case in pending
             if me.id not in (case.reporter, case.subject)
             and (me.id == host or not host or host in (case.reporter, case.subject))]
@@ -113,6 +130,9 @@ def review(db, room, me):
         elif case.kind == "note":
             content = {"custom": db.scalar(select(notes.c.body).where(
                 notes.c.room_id == room.id, notes.c.giver == case.subject, notes.c.day == int(case.ref)))}
+        elif case.kind == "comment":
+            content = {"custom": db.scalar(select(gallery_comments.c.body).where(
+                gallery_comments.c.room_id == room.id, gallery_comments.c.id == case.ref))}
         result.append(s.Case(id=case.id, kind=case.kind, reason=case.reason,
                              content={k: redact.sub("•••", v) for k, v in content.items()}))
     return result
@@ -137,17 +157,8 @@ def gallery_photo(pid: s.MissionId, identity=Depends(room_session), pool: Engine
                   now: datetime = Depends(utc_now)):
     with pool.begin() as db:
         room, _ = authenticate(db, identity)
-        if now >= scoring.expires(room):
-            raise HTTPException(404, "not_found")
-        day = closed_day(room, now)
-        if day:
-            data = db.scalar(published(room, day).with_only_columns(evidence.c.jpeg).where(evidence.c.photo_id == pid))
-            if data:
-                return image(data)
-            item = compensation_gallery_target(db, room, day, pid)
-            if item:
-                return image(db.scalar(select(compensation_items.c.jpeg).where(compensation_items.c.id == item.id)))
-        data = db.scalar(meetings(room).with_only_columns(meeting_photos.c.jpeg).where(meeting_photos.c.id == pid))
+        source = gallery_source(db, room, now, pid)
+        data = db.scalar(select(source[0]).where(source[1])) if source else None
     return image(data)
 
 
@@ -201,6 +212,11 @@ def report(body: s.Report, identity=Depends(room_session), pool: Engine = Depend
         ref, subject = body.ref, None
         if body.kind == "photo":
             ref, subject = photo_target(db, room, me, ref, now)
+        elif body.kind == "comment":
+            comment = db.execute(select(gallery_comments.c.photo_id, gallery_comments.c.author_id).where(
+                gallery_comments.c.room_id == room.id, gallery_comments.c.id == ref)).first()
+            if comment and gallery_source(db, room, now, comment.photo_id):
+                subject = comment.author_id
         elif body.kind == "note" and len(ref) <= 2:
             subject = db.scalar(select(notes.c.giver).join(assignments).where(
                 notes.c.room_id == room.id, assignments.c.recipient == me.id, notes.c.day == int(ref)))
@@ -225,17 +241,26 @@ def report(body: s.Report, identity=Depends(room_session), pool: Engine = Depend
             settle_reviews(db, room, now)
 
 
+def remove_photo_interactions(db, room_id, photo_id):
+    if photo_id:
+        for table in (gallery_reactions, gallery_comments):
+            db.execute(table.delete().where(table.c.room_id == room_id, table.c.photo_id == photo_id))
+
+
 def remove_photo(db, room, mid, now):
     item = db.execute(select(compensation_items.c.status).where(
         compensation_items.c.room_id == room.id, compensation_items.c.id == mid)).first()
     if item:
         db.execute(compensation_items.update().where(compensation_items.c.id == mid).values(
             jpeg=None, status="expired" if item.status == "submitted" else item.status))
+        remove_photo_interactions(db, room.id, compensation_gallery_id(mid))
         return
     if db.execute(meeting_photos.delete().where(
             meeting_photos.c.room_id == room.id, meeting_photos.c.id == mid)).rowcount:
+        remove_photo_interactions(db, room.id, mid)
         return
-    db.execute(evidence.delete().where(evidence.c.mission_id == mid))
+    photo_id = db.scalar(evidence.delete().where(evidence.c.mission_id == mid).returning(evidence.c.photo_id))
+    remove_photo_interactions(db, room.id, photo_id)
     # Unrated evidence can no longer be evaluated. Keep already earned ratings.
     db.execute(missions.update().where(missions.c.id == mid, missions.c.status == "submitted")
                .values(status="expired", resolved_at=now))
@@ -251,6 +276,7 @@ def withdraw(body: s.PhotoTarget, identity=Depends(room_session), pool: Engine =
         if db.execute(meeting_photos.delete().where(
                 meeting_photos.c.room_id == room.id, meeting_photos.c.id == body.id,
                 meeting_photos.c.uploader == me.id)).rowcount:
+            remove_photo_interactions(db, room.id, body.id)
             return
         if db.scalar(select(compensation_items.c.id).where(
                 compensation_items.c.room_id == room.id, compensation_items.c.id == body.id,
@@ -292,6 +318,8 @@ def resolve(body: s.Resolution, identity=Depends(room_session), pool: Engine = D
         case = next((c for c in queue(db, room, me) if c.id == body.id), None)
         if not case:
             raise HTTPException(403, "forbidden")
+        if case.kind == "comment" and body.action not in ("dismiss", "remove"):
+            raise HTTPException(422, "invalid")
         if body.action == "expel":
             if not body.confirmed:
                 raise HTTPException(422, "invalid")
@@ -302,5 +330,8 @@ def resolve(body: s.Resolution, identity=Depends(room_session), pool: Engine = D
             scoring.score(db, room, case.subject, day, "restore:" + case.ref, scoring.ASSIGN, now)
         if case.kind == "photo" and body.action != "dismiss":
             remove_photo(db, room, case.ref, now)
+        if case.kind == "comment" and body.action == "remove":
+            db.execute(gallery_comments.delete().where(gallery_comments.c.room_id == room.id,
+                                                       gallery_comments.c.id == case.ref))
         db.execute(reports.update().where(reports.c.id == case.id).values(
             reviewer=me.id, action=body.action, resolved_at=now))

@@ -8,8 +8,8 @@ from .awards import standings
 from . import compensation
 from .notifications import notify
 from .second_reviews import settle_reviews
-from .tables import (assignments, compensation_missions, evidence, finals, meeting_photos, missions, players, reports,
-                     score_events, settlements, votes)
+from .tables import (assignments, compensation_missions, evidence, finals, gallery_comments, gallery_reactions,
+                     meeting_photos, missions, players, reports, score_events, settlements, votes)
 
 NOTE = ASSIGN = 1
 AUTO_RATING = 3
@@ -152,6 +152,8 @@ def advance(db, room, now):
     if now >= reveal_time(room) and not finalized(db, room):
         finalize(db, room, now)
     if now >= expires(room):
+        for table in (gallery_reactions, gallery_comments):
+            db.execute(table.delete().where(table.c.room_id == room.id))
         db.execute(evidence.delete().where(evidence.c.mission_id.in_(
             select(missions.c.id).where(missions.c.room_id == room.id))))
         db.execute(meeting_photos.delete().where(meeting_photos.c.room_id == room.id))

@@ -168,6 +168,12 @@ After the four-player check, send a note and mission, refresh the recipient, acc
 - Expulsion revokes the current session. After signing in again, the account retains its other rooms. Both affected relationships stop without a redraw, inactivity penalties or recurring compensation. An innocent participant's pending submission receives the fallback rating.
 - Uploaders can delete their own photos from received missions. Deleting a stored JPEG removes the gallery reference in the same transaction. The existing periodic job and on-request checks purge remaining images 30 days after the room's scheduled reveal time.
 
+### Carousel, reactions and comments
+
+Choose a day, then swipe or use the arrows to browse. Left and right arrow keys move between photos when the carousel has focus. Open a photo for full-screen viewing. The gallery downloads the current image first and preloads its neighbors. The browser reuses authorized images in room-session memory and evicts photos when a gallery refresh or moderation update removes them.
+
+Select a reaction again to remove it. Reactions and 300-character comments are anonymous and carry no points. Authors can delete their own comments. Reporting a comment hides it until an eligible moderator dismisses or removes it. Revision `0011_gallery_social` adds the interaction tables and enables comment reports, preserving existing gallery and moderation data. Apply it with the local [upgrade command](#upgrade-existing-rooms) or the [production migration command](DEPLOYMENT.md#1-prepare-supabase).
+
 ### P3 verification
 
 The isolated backend suite passed 31 tests with two PostgreSQL-only skips and one Starlette/AnyIO deprecation warning. All 12 frontend tests and the production build passed. The PostgreSQL upgrade SQL rendered offline. Live PostgreSQL and browser acceptance remain pending.

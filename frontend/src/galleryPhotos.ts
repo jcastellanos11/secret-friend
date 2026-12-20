@@ -41,3 +41,60 @@ export async function loadGalleryPhoto(load: () => Promise<Response>, signal: Ab
     await new Promise<void>(resolve => setTimeout(resolve, result));
   }
 }
+
+// One in-memory cache per authenticated Room. Every response remains private and no-store.
+export function createGalleryCache(fetchPhoto: (id: string, signal: AbortSignal) => Promise<Response>) {
+  let allowed = new Set<string>();
+  const blobs = new Map<string, Blob>();
+  const pending = new Map<string, {controller: AbortController; download: Promise<Blob>}>();
+
+  function retain(ids: string[]) {
+    allowed = new Set(ids);
+    for (const id of blobs.keys()) if (!allowed.has(id)) blobs.delete(id);
+    for (const [id, item] of pending) {
+      if (allowed.has(id)) continue;
+      pending.delete(id);
+      item.controller.abort();
+    }
+  }
+
+  async function get(id: string): Promise<Blob> {
+    if (!allowed.has(id)) throw new Error("not_found");
+    const blob = blobs.get(id);
+    if (blob) {
+      blobs.delete(id);
+      blobs.set(id, blob);
+      return blob;
+    }
+    const existing = pending.get(id);
+    if (existing) return existing.download;
+    const controller = new AbortController();
+    const download = loadGalleryPhoto(() => fetchPhoto(id, controller.signal), controller.signal).then(blob => {
+      controller.signal.throwIfAborted();
+      blobs.set(id, blob);
+      if (blobs.size > 12) blobs.delete(blobs.keys().next().value!);
+      return blob;
+    }).finally(() => {
+      if (pending.get(id)?.controller === controller) pending.delete(id);
+    });
+    pending.set(id, {controller, download});
+    return download;
+  }
+
+  return {get, retain};
+}
+
+export type GalleryCache = ReturnType<typeof createGalleryCache>;
+
+export function galleryIndex(index: number, size: number, command: string) {
+  if (size < 1 || command === "Home") return 0;
+  if (command === "End") return size - 1;
+  if (command === "ArrowLeft") return Math.max(0, index - 1);
+  if (command === "ArrowRight") return Math.min(size - 1, index + 1);
+  return index;
+}
+
+export function gallerySwipe(x: number, y: number) {
+  return Math.abs(x) >= 45 && Math.abs(x) > Math.abs(y) * 1.3 ?
+    (x < 0 ? "ArrowRight" : "ArrowLeft") : null;
+}

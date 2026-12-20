@@ -95,6 +95,7 @@ Revision `0010_compensation_missions` records when the new rule activates. The a
 
 - [x] Closed-day gallery entries are shared across active room members and include valid ordinary and compensation evidence regardless of ratings or reviews. Dates use the room's local submission day.
 - [x] Isolated tests verified a 27-photo Day 2 fixture across multiple viewers, compensation evidence, cross-room access and moderation. Targeted backend tests, frontend tests and the production build passed. Hosted verification for room `8XE4T7` remains pending.
+- [x] Added a carousel with adjacent preloading, authenticated room-memory caching and anonymous reactions and comments. Verified with 28 targeted backend tests and 16 frontend tests. The production build and offline PostgreSQL migration rendering passed. Live migration and browser checks remain pending.
 
 ## P5 — Release verification
 

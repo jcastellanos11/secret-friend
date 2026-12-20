@@ -3,11 +3,13 @@ import { LoadingButton } from "./Spinner";
 import { Confetti } from "./Confetti";
 import { ScoringGuide } from "./ScoringGuide";
 import { FinalePanel } from "./Finale";
-import { Gallery, Safety, type Action } from "./Safety";
+import { Safety, type Action } from "./Safety";
+import { Gallery } from "./Gallery";
+import { createGalleryCache } from "./galleryPhotos";
 import { Game, type View } from "./Game";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import i18next from "i18next";
-import type { Dashboard, Settings } from "./api";
+import { apiUrl, restoreSession, type Dashboard, type Settings } from "./api";
 
 const t = (key: string) => i18next.t(key);
 const avatars = ["🦊", "🐼", "🐸", "🐙", "🦉", "🐯", "🐳", "🐝", "🐱", "🐶", "🐰", "🐨", "🦝", "🐧", "🦦", "🦄"];
@@ -146,6 +148,17 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
   view: View; go: (view: View) => void; rotate: () => void; logout: () => void; back: () => void;
 }) {
   const { members, state, settings, play } = data;
+  const token = restoreSession();
+  const galleryCache = useMemo(() => createGalleryCache((id, signal) => fetch(apiUrl("/api/gallery/" + id), {
+    headers: {Authorization: "Bearer " + token, "X-Room-Id": roomId},
+    cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+  })), [roomId, token]);
+  useEffect(() => () => galleryCache.retain([]), [galleryCache]);
+  const galleryPhotos = play?.gallery;
+  const albumExpired = play?.finale?.album_open === false;
+  useEffect(() => {
+    galleryCache.retain(albumExpired ? [] : galleryPhotos?.map(photo => photo.id) ?? []);
+  }, [galleryCache, galleryPhotos, albumExpired]);
   const self = members.find(p => p.id === data.me)!;
   const lobby = state === "lobby";
   const ready = members.length >= 4 && members.some(p => p.role === "moderator");
@@ -210,11 +223,11 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
       <button className="plain self-start" onClick={() => go("dashboard")}>← {t("dashboard")}</button>
       {view === "results" && play?.finale?.standings &&
         <FinalePanel finale={play.finale} data={data} action={action} roomId={roomId} />}
-      {view === "album" && play && <Gallery play={play} roomId={roomId} action={action}
+      {view === "album" && play && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache}
         nickname={self.nickname} album timezone={settings.timezone} />}
     </> : view !== "event" ? <>
       <Game key={play?.day} roomRefresh={roomRefresh} data={data} view={view} go={go} roomId={roomId} action={action} />
-      {view === "dashboard" && play && <Gallery play={play} roomId={roomId} action={action}
+      {view === "dashboard" && play && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache}
         nickname={self.nickname} album={false} timezone={settings.timezone} />}
     </> : <>
         <h1>{t(play ? "event" : state)}</h1>

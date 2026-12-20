@@ -18,7 +18,7 @@ python -m alembic upgrade head
 python -m alembic current
 ```
 
-Use the project Python environment with `requirements.txt` installed. The expected revision is `0010_compensation_missions`. Apply migrations once before starting the service. Use the migration command alone to initialize the database. Local fixtures and test databases belong in their own environments.
+Use the project Python environment with `requirements.txt` installed. The expected revision is `0011_gallery_social`. Apply migrations once before starting the service. On an existing database this revision adds gallery interactions and extends the report-kind constraint to allow comment reports. Use the migration command alone to initialize the database. Local fixtures and test databases belong in their own environments.
 
 ## 2. Configure Render
 

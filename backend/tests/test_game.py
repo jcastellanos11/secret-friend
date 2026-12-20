@@ -1073,3 +1073,86 @@ def test_gallery_accepts_legacy_rating_without_timestamp(client, pair, pool):
     response = client.get("/api/gallery", headers=headers(viewer))
     assert response.status_code == 200 and len(response.json()) == 1
     assert client.get("/api/gallery/" + response.json()[0]["id"], headers=headers(viewer)).status_code == 200
+
+
+def test_gallery_reactions_and_comments_keep_authors_private(client, pair, pool):
+    from app.tables import evidence, gallery_comments, gallery_reactions
+
+    giver, uploader, viewer = pair
+    mid = offer(client, giver)
+    submit(client, uploader, mid)
+    with pool.connect() as db:
+        pid = db.scalar(select(evidence.c.photo_id).where(evidence.c.mission_id == mid))
+    assert post(client, viewer, "gallery/react", id=pid, reaction="heart").status_code == 404
+    assert post(client, viewer, "gallery/comment", id=pid, body="Too early").status_code == 404
+    at(2, 21)
+    scores = [play(client, key)["score"] for key in pair]
+    created = post(client, viewer, "rooms", **profile(1), settings=SETTINGS | {"start_date": "2030-01-04"})
+    assert created.status_code == 201
+    other = created.json()
+    assert post(client, viewer | other, "gallery/react", id=pid, reaction="heart").status_code == 404
+    assert post(client, viewer | other, "gallery/comment", id=pid, body="Wrong room").status_code == 404
+    assert client.get("/api/gallery/feed", headers=headers(viewer | other)).json() == []
+    assert client.get("/api/gallery/feed", headers={"X-Room-Id": viewer["room_id"]}).status_code == 401
+    assert post(client, viewer, "gallery/react", id=pid, reaction="unsupported").status_code == 422
+    assert post(client, viewer, "gallery/comment", id=pid, body="x" * 301).status_code == 422
+    assert post(client, viewer, "gallery/comment", id=pid, body="  ").status_code == 422
+    for participant in (viewer, uploader):
+        assert post(client, participant, "gallery/react", id=pid, reaction="heart").status_code == 200
+    assert post(client, uploader, "gallery/react", id=pid, reaction="laugh").json()["counts"] == {"heart": 1, "laugh": 1}
+    assert post(client, uploader, "gallery/react", id=pid, reaction="laugh").json()["counts"] == {"heart": 1, "laugh": 1}
+    assert post(client, viewer, "gallery/react", id=pid, reaction=None).json()["counts"] == {"laugh": 1}
+
+    original, = post(client, viewer, "gallery/comment", id=pid, body="First comment").json()["comments"]
+    assert original["own"] is True
+    assert post(client, giver, "gallery/delete-comment", id=original["id"]).status_code == 404
+    assert post(client, viewer, "gallery/delete-comment", id=original["id"]).json()["comments"] == []
+    posted, = post(client, uploader, "gallery/comment", id=pid, body="👍" * 300).json()["comments"]
+    entry, = client.get("/api/gallery/feed", headers=headers(viewer)).json()
+    assert set(entry) == {"id", "day", "nickname", "avatar", "counts", "reaction", "comments"}
+    assert entry["counts"] == {"laugh": 1} and entry["reaction"] is None
+    assert entry["comments"] == [posted | {"own": False}]
+    author = me(client, uploader)["me"]
+    with pool.connect() as db:
+        assert db.scalar(select(gallery_comments.c.author_id)) == author
+    assert [play(client, key)["score"] for key in pair] == scores
+
+    assert post(client, uploader, "withdraw", id=mid).status_code == 204
+    assert client.get("/api/gallery/feed", headers=headers(viewer)).json() == []
+    with pool.connect() as db:
+        assert db.scalar(select(gallery_reactions.c.photo_id)) is None
+        assert db.scalar(select(gallery_comments.c.photo_id)) is None
+
+
+def test_gallery_comment_reports_use_existing_conflict_checks(client, pair):
+    giver, uploader, host = pair
+    mid = offer(client, giver)
+    submit(client, uploader, mid)
+    at(2, 21)
+    pid = play(client, host)["gallery"][0]["id"]
+    body = post(client, uploader, "gallery/comment", id=pid, body="Reported comment").json()
+    comment, = body["comments"]
+    assert post(client, giver, "reports", kind="comment", ref=comment["id"], reason="abuse").status_code == 204
+    entry, = client.get("/api/gallery/feed", headers=headers(uploader)).json()
+    assert entry["comments"] == []
+    assert client.get("/api/gallery/" + pid, headers=headers(giver)).status_code == 200
+    case, = play(client, host)["cases"]
+    assert case["kind"] == "comment" and case["content"] == {"custom": "Reported comment"}
+    assert post(client, giver, "resolve", id=case["id"], action="remove").status_code == 403
+    assert post(client, host, "resolve", id=case["id"], action="expel", confirmed=True).status_code == 422
+    assert post(client, host, "resolve", id=case["id"], action="dismiss").status_code == 204
+    assert client.get("/api/gallery/feed", headers=headers(giver)).json()[0]["comments"] == [comment | {"own": False}]
+    assert post(client, giver, "reports", kind="comment", ref=comment["id"], reason="abuse").status_code == 409
+    assert post(client, host, "reports", kind="comment", ref=comment["id"], reason="abuse").status_code == 204
+    assert play(client, host)["cases"] == []
+    second, = post(client, uploader, "gallery/comment", id=pid, body="Another comment").json()["comments"]
+    assert post(client, giver, "reports", kind="comment", ref=second["id"], reason="abuse").status_code == 204
+    second_case, = play(client, host)["cases"]
+    assert post(client, host, "resolve", id=second_case["id"], action="remove").status_code == 204
+    assert post(client, uploader, "gallery/delete-comment", id=second["id"]).status_code == 404
+
+    # Photo reports block all writes on the photo and hide its interactions.
+    assert post(client, giver, "reports", kind="photo", ref=pid).status_code == 204
+    assert post(client, host, "gallery/comment", id=pid, body="Blocked").status_code == 404
+    assert post(client, host, "gallery/react", id=pid, reaction="angry").status_code == 404
+    assert client.get("/api/gallery/feed", headers=headers(uploader)).json() == []

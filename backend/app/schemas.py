@@ -216,7 +216,7 @@ class PhotoTarget(Input):
 
 
 class Report(Input):
-    kind: Literal["mission", "photo", "note"]
+    kind: Literal["mission", "photo", "note", "comment"]
     ref: Annotated[str, Field(pattern=r"^([a-f0-9]{32}|[1-9]|1[0-4])$")]
     reason: Literal["unsafe", "sexual", "abuse", "privacyRisk", "otherRisk"] = "otherRisk"
 
@@ -239,6 +239,33 @@ class GalleryPhoto(BaseModel):
     day: int | None
     nickname: str
     avatar: str
+
+
+GalleryReaction = Literal["angry", "sick", "heart", "laugh", "confused"]
+
+
+class ReactToPhoto(PhotoTarget):
+    reaction: GalleryReaction | None
+
+
+class PostGalleryComment(PhotoTarget):
+    body: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300, pattern=r"^[^\x00]*$")]
+
+
+class GalleryComment(BaseModel):
+    id: str
+    body: str
+    own: bool
+
+
+class GalleryInteractions(BaseModel):
+    counts: dict[GalleryReaction, int] = Field(default_factory=dict)
+    reaction: GalleryReaction | None = None
+    comments: list[GalleryComment] = Field(default_factory=list)
+
+
+class GalleryEntry(GalleryPhoto, GalleryInteractions):
+    pass
 
 
 class Ballot(Input):
