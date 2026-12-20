@@ -41,7 +41,7 @@ Revision `0002_passwords` introduced room passwords. P1.2 replaces those credent
 - [x] Daily note and sweets, mission catalog (seed initially), random/selected/custom missions.
 - [x] Sequential mission state machine, ordinary/protected declines, photo upload, evidence rating and score ledger.
 - [x] Day cutoff settlement and limits, expiry and fallback ratings.
-- Acceptance: one note/day; three completions or three ordinary declines close the day; mixed five-attempt case works; outstanding rating blocks next assignment; unfinished mission earns zero; fallback +3/−5; duplicate calls/concurrent writes do not duplicate rewards; photo access limited to pair before cutoff.
+- Acceptance: one note/day; three completions or three ordinary declines close the day; mixed five-attempt case works; outstanding rating blocks next assignment; unfinished mission earns zero; fallback +3/−2 with exemptions; duplicate calls/concurrent writes do not duplicate rewards; photo access limited to pair before cutoff.
 
 P2 uses the development seed, PostgreSQL-backed private JPEGs and the documented scoring defaults. A protected cancellation reverses the assignment point and never counts as an ordinary decline. When no valid assignment remains after protected cancellations, compensate the recipient without attributing responsibility to the sender pending review. The API checks deadlines every minute and catches up on access.
 
@@ -132,4 +132,4 @@ Photo limits (proposed): JPEG/PNG/WebP input, max 5 MB uploaded, re-encode to JP
 
 ## Owner review items (nonblocking defaults unless stated)
 
-The numeric values −3 / +5 / −5 for missed assignment, no received mission, and triple rejection are proposed; +3/−5 missing evaluation is confirmed. Assignment reward on ordinary rejected missions, final-day schedule, start timing, gift-exchange toggle, award thresholds, storage limits and moderation edge cases are defaults documented in the rules. Review before P2/P3 as relevant. Complete catalog approval is a release blocker, not a P0 blocker.
+The numeric values −3 / +5 / −5 for missed assignment, no received mission, and triple rejection are proposed; +3/−2 applies after the full evaluation window. Assignment reward on ordinary rejected missions, final-day schedule, start timing, gift-exchange toggle, award thresholds, storage limits and moderation edge cases are defaults documented in the rules. Review before P2/P3 as relevant. Complete catalog approval is a release blocker, not a P0 blocker.

@@ -163,7 +163,7 @@ After the four-player check, send a note and mission, refresh the recipient, acc
 
 - Open **Daily gallery** and select a day. Use **Refresh** after a local cutoff or another player's action. Day groups follow the room's settlement calendar, including the final day's earlier cutoff. Stable random order and separate IDs keep timing and mission references out of gallery entries. Only the uploader's room nickname and avatar accompany the image.
 - The authenticated dashboard (`GET /api/me`) includes gallery entries, personal warnings and eligible review cases. Each gallery, pair or review image request checks membership and visibility again. Gallery and review images use `/api/gallery/{photo_id}` and `/api/reports/{case_id}`. A report immediately hides the content from ordinary views. Previously displayed images may remain on an open screen until refreshed. Image content can identify people.
-- **Received** offers an ordinary decline, a penalty-free safety cancellation and a separate safety report for open or safety-cancelled missions. Report a note in the inbox, or a photo from the evidence or gallery view. The optional reason is a category. A reported mission stays cancelled even after dismissal. Dismissal before reveal restores its assignment point once. A photo still under review at cutoff receives the normal fallback without a missed-rating penalty. Removing unrated evidence closes that submission without points. Existing ratings stay final.
+- **Received** offers an ordinary decline, a penalty-free safety cancellation and a separate safety report for open or safety-cancelled missions. Report a note in the inbox, or a photo from the evidence or gallery view. The optional reason is a category. A reported mission stays cancelled even after dismissal. Dismissal before reveal restores its assignment point once. A photo still under review at its evaluation deadline receives the normal fallback without a missed-rating penalty. Removing unrated evidence closes that submission without points. Existing ratings stay final.
 - **Safety reports** shows the host only eligible cases. The accepted secondary moderator handles host conflicts. If both are involved the content stays blocked without discretionary action. Review exposes the category and reported content with room nicknames masked in text. Dismiss, remove, warn or confirm expulsion. Warnings and expulsions also remove the content. The audit records the reviewer and time privately.
 - Expulsion revokes the current session. After signing in again, the account retains its other rooms. Both affected relationships stop without a redraw, inactivity penalties or recurring compensation. An innocent participant's pending submission receives the fallback rating.
 - Uploaders can delete their own photos from received missions. Deleting a stored JPEG removes the gallery reference in the same transaction. The existing periodic job and on-request checks purge remaining images 30 days after the room's scheduled reveal time.
@@ -215,5 +215,25 @@ The target is a quickly deployable portfolio prototype, not a production-scale s
 The header bell combines notifications from your active room memberships. It shows the latest 50 events and the total unread count. It refreshes every 30 seconds while the app is visible and on return. Use the message to open its room and view, or mark it as read without navigating. Events contain no note text, mission text or sender identity. Notifications begin with activity recorded after the update.
 
 Revision `0007_notifications` adds the inbox table. Apply it before releasing the updated backend and frontend.
+
+## Mission deadlines and score auditing
+
+Missions have 12 hours from assignment to submit and another 12 hours from photo submission to evaluate. Both windows end no later than the final activity cutoff. Notes and assignment attempts reset at room-local midnight, while unresolved missions continue to block the next assignment. A carryover that blocks the entire day waives the missed-assignment penalty. Automatic evaluation earns the recipient +3. The sender loses 2 points only after a full evaluation window with access to the photo.
+
+Existing pending missions keep their original assignment and submission timestamps. The first settlement under the updated API applies the new deadlines to those timestamps. Already elapsed deadlines settle at that pass. Existing resolved missions, ratings and posted score events retain their historical values. Revision `0008_mission_resolution` adds a nullable resolution timestamp. Historical rows without a rejection timestamp use their original assignment day for ordinary-rejection counting.
+
+Select the score on Home to view earned points, penalties and the event ledger. Room hosts can select another room participant. Audit rows show event types and times without actor, counterparty, mission or note details.
+
+### One-time correction for room 8XE4T7
+
+Apply this separately from the schema migration. Release the updated API first so new missed evaluations already cost 2 points. The correction is allowed from the room's start through the voting window, before reveal. It locks that room and adds +3 for every original −5 missed-evaluation event that lacks a corresponding adjustment. Original events stay intact, so the Missing Judge statistic still counts the missed evaluations. The reveal sums all events to compute standings and score-based awards.
+
+Run from the repository root using a securely configured PostgreSQL service named `secret-friend-prod`. Preview must show `eligible = true` before execution. Verify `missing_or_wrong = 0` after execution. The verification rank uses current scores before final identity points.
+
+```sh
+PGSERVICE=secret-friend-prod psql -X -v ON_ERROR_STOP=1 -f ops/sql/preview-8XE4T7-rating-correction.sql
+PGSERVICE=secret-friend-prod psql -X -v ON_ERROR_STOP=1 -f ops/sql/apply-8XE4T7-rating-correction.sql
+PGSERVICE=secret-friend-prod psql -X -v ON_ERROR_STOP=1 -f ops/sql/verify-8XE4T7-rating-correction.sql
+```
 
 See [Production deployment](DEPLOYMENT.md) for hosting configuration and remaining launch gates.

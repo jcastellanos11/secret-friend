@@ -53,8 +53,9 @@ def options(sent):
     return {k: v for k, v in CATALOG.items() if k not in used} or CATALOG
 
 
-def visible(rows):
+def visible(room, rows):
     return [s.Mission(id=m.id, day=m.day, status=m.status, rating=m.rating,
+                      deadline=scoring.mission_deadline(room, m) if m.status in scoring.PENDING else None,
                       prompt={} if m.status == "protected" else m.prompt)
             for m in reversed(rows)]
 
@@ -84,7 +85,7 @@ def play_view(db, room, me, now):
     inbox = mission_list(db, room, incoming)
     photos = {m.id for m in sent + inbox if m.submitted_at}
     hidden = photos - set(db.scalars(visible_photos(room).where(evidence.c.mission_id.in_(photos))))
-    available = bool(day) and not suspended(db, room, me.id) and scoring.can_offer(today)
+    available = bool(day) and not suspended(db, room, me.id) and scoring.can_offer(room, day, sent, today)
     choices = options(sent) if available else {}
     return s.Play(
         finale=final_view(db, room, me, now) if not day else None,
@@ -96,8 +97,8 @@ def play_view(db, room, me, now):
         sent_note=bool(db.scalar(select(notes.c.day).where(
             notes.c.room_id == room.id, notes.c.giver == me.id, notes.c.day == day))),
         received_notes=note_history(db, room, incoming), sent_notes=note_history(db, room, me.id),
-        sent=visible(sent),
-        received=visible(inbox),
+        sent=visible(room, sent),
+        received=visible(room, inbox),
         next_attempt=len(today) + 1 if available else None,
         choices=choices, suggestion=secrets.choice(list(choices)) if choices else None,
     )
@@ -105,14 +106,19 @@ def play_view(db, room, me, now):
 
 @contextmanager
 def turn(pool, identity, now, expected_day=None):
+    error = HTTPException(409, "day_closed")
     with pool.begin() as db:
         room, me = authenticate(db, identity)
         day = scoring.advance(db, room, now)
         if day and (expected_day is None or day == expected_day):
-            yield db, room, me, day
-            return
-    # Commit catch-up even when a stale tab tries to write after cutoff.
-    raise HTTPException(409, "day_closed")
+            try:
+                with db.begin_nested():
+                    yield db, room, me, day
+                return
+            except HTTPException as exc:
+                error = exc
+    # Commit deadline settlement even when a stale mutation is rejected.
+    raise error
 
 
 @router.post("/notes", status_code=204)
@@ -135,7 +141,7 @@ def offer(body: s.Offer, identity=Depends(room_session), now: datetime = Depends
     with turn(pool, identity, now, body.day) as (db, room, me, day):
         sent = mission_list(db, room, me.id)
         today = [m for m in sent if m.day == day]
-        if suspended(db, room, me.id) or not scoring.can_offer(today) or body.attempt != len(today) + 1:
+        if suspended(db, room, me.id) or not scoring.can_offer(room, day, sent, today) or body.attempt != len(today) + 1:
             raise HTTPException(409, "mission_blocked")
         if (body.catalog_id is None) == (body.custom is None):
             raise HTTPException(422, "invalid")
@@ -160,8 +166,8 @@ def private_mission(db, room, me, mid, role):
     return m
 
 
-def require(m, day, *states):
-    if m.day != day or m.status not in states:
+def require(m, *states):
+    if m.status not in states:
         raise HTTPException(409, "mission_blocked")
 
 
@@ -170,9 +176,9 @@ def decide(body: s.Decision, identity=Depends(room_session), now: datetime = Dep
            pool: Engine = Depends(engine)):
     with turn(pool, identity, now) as (db, room, me, day):
         m = private_mission(db, room, me, body.id, "receiver")
-        require(m, day, "offered", "accepted")
+        require(m, "offered", "accepted")
         if body.decision == "accept":
-            require(m, day, "offered")
+            require(m, "offered")
             state = "accepted"
         elif body.decision == "protect":
             state = "protected"
@@ -180,13 +186,13 @@ def decide(body: s.Decision, identity=Depends(room_session), now: datetime = Dep
         else:
             state = "rejected"
             notify(db, room.id, m.giver, "mission_rejected", m.id, now)
-            rejected = sum(x.day == day and x.status == "rejected"
-                           for x in mission_list(db, room, m.giver))
+            rejected = scoring.declines(room, day, mission_list(db, room, m.giver))
             if rejected + 1 == scoring.MAX_REJECTED:
                 for player, role in [(me.id, "received"), (m.giver, "sent")]:
                     scoring.score(db, room, player, day, "triple:" + role, scoring.TRIPLE_DECLINE, now)
         db.execute(missions.update().where(missions.c.id == m.id).values(
-            status=state, was_accepted=m.was_accepted or state == "accepted"))
+            status=state, was_accepted=m.was_accepted or state == "accepted",
+            resolved_at=None if state == "accepted" else now))
 
 
 @router.post("/rate", status_code=204)
@@ -194,11 +200,11 @@ def rate(body: s.Rating, identity=Depends(room_session), now: datetime = Depends
          pool: Engine = Depends(engine)):
     with turn(pool, identity, now) as (db, room, me, day):
         m = private_mission(db, room, me, body.id, "sender")
-        require(m, day, "submitted")
+        require(m, "submitted")
         if not db.scalar(visible_photos(room).where(missions.c.id == m.id)):
             raise HTTPException(409, "mission_blocked")
         db.execute(missions.update().where(missions.c.id == m.id).values(
-            status="rated", rating=body.rating, rated_at=now))
+            status="rated", rating=body.rating, rated_at=now, resolved_at=now))
         scoring.score(db, room, m.recipient, day, "rate:" + m.id, body.rating, now)
         notify(db, room.id, m.recipient, "mission_rated", m.id, now)
 
@@ -206,7 +212,7 @@ def rate(body: s.Rating, identity=Depends(room_session), now: datetime = Depends
 def check_upload(pool, identity, mid, now, jpeg=None):
     with turn(pool, identity, now) as (db, room, me, day):
         m = private_mission(db, room, me, mid, "receiver")
-        require(m, day, "accepted")
+        require(m, "accepted")
         if jpeg is not None:
             db.execute(evidence.insert().values(mission_id=m.id, photo_id=uuid4().hex, jpeg=jpeg))
             db.execute(missions.update().where(missions.c.id == m.id).values(

@@ -1,5 +1,6 @@
+import { LoadingButton, LoadingStatus, PendingAction, useSlowRequest } from "./Spinner";
 import { Notifications } from "./Notifications";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import i18next from "i18next";
 import {
@@ -38,7 +39,11 @@ function App() {
   const [roomRefresh, setRoomRefresh] = useState(0);
   const [data, setData] = useState<Dashboard>();
   const [backup, setBackup] = useState("");
-  const [busy, setBusy] = useState(true);
+  const [pending, setPending] = useState<{key: string; centered: boolean} | null>(
+    {key: "initial", centered: true});
+  const running = useRef(false);
+  const busy = pending !== null;
+  const slow = useSlowRequest(pending?.key ?? null);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -62,15 +67,20 @@ function App() {
     navigate("home");
   }
 
-  async function run(work: () => Promise<void>) {
-    setBusy(true);
+  async function run(work: () => Promise<void>, key: string, centered = false) {
+    if (running.current) return;
+    running.current = true;
+    setPending({key, centered});
     setMessage("");
     try { await work(); }
     catch (err) {
       const key = err instanceof Error ? err.message : "";
       if (key === "unauthorized") clearSession();
       setMessage(Object.hasOwn(resources.en.translation, key) ? key : "unavailable");
-    } finally { setBusy(false); }
+    } finally {
+      running.current = false;
+      setPending(null);
+    }
   }
 
   async function openRoom(id: string, target?: View) {
@@ -116,7 +126,7 @@ function App() {
         if (!restoreSession()) navigate("join");
         await showInvite(fragment);
       }
-    });
+    }, "initial", true);
   }, []);
 
   function start(next: "join" | "create") {
@@ -126,12 +136,11 @@ function App() {
     navigate(account || next === "join" ? next : "login");
   }
 
-  function back() {
+  function back(key = "back") {
     setIntent(null);
     setPreview(undefined);
     setCode("");
-    if (account) void run(() => resume(false, null));
-    else if (restoreSession()) void run(() => resume(false, null));
+    if (account || restoreSession()) void run(() => resume(false, null), key);
     else navigate("home");
   }
 
@@ -168,18 +177,18 @@ function App() {
         setBackup(keys.recovery);
         navigate("backup");
       } else await resume(true);
-    });
+    }, "form", page !== "join" || Boolean(preview && account));
   }
 
-  function action(path: string, body = {}) {
-    void run(async () => {
+  function action(path: string, body = {}, indicator = path) {
+    return run(async () => {
       if (path !== "me") await request(path, body, restoreSession(), roomId);
       await openRoom(roomId);
       if (path === "wishlist" || path === "avatar" || path === "nickname") setMessage("updated");
       if (path === "vote") setMessage("voteSaved");
       if (path === "meeting") setMessage("photoAdded");
       if (path === "reports") setMessage("reported");
-    });
+    }, indicator);
   }
 
   // Refresh at server-provided boundaries. Only the API decides which phase is open.
@@ -190,7 +199,8 @@ function App() {
     const boundary = !final ? play.cutoff : final.voting ? final.reveal :
       final.can_upload ? final.upload_until : final.album_open ? final.expires : null;
     if (!boundary) return;
-    const delay = Date.parse(boundary) - Date.now();
+    const deadlines = [...play.sent, ...play.received].flatMap(m => m.deadline ? [Date.parse(m.deadline)] : []);
+    const delay = Math.min(Date.parse(boundary), ...deadlines) - Date.now();
     if (delay <= 0) return;
     const timer = window.setTimeout(() => action("me"), Math.min(delay + 500, 2_147_483_647));
     return () => window.clearTimeout(timer);
@@ -212,12 +222,12 @@ function App() {
     void run(async () => {
       await request("logout", {}, restoreSession());
       clearSession();
-    });
+    }, "logout");
   }
 
   const notificationToken = account && restoreSession();
   const self = page === "room" && data?.members.find(p => p.id === data.me);
-  return <main className={self ? "game-shell" : undefined}>
+  return <PendingAction.Provider value={pending?.key ?? null}><main className={self ? "game-shell" : undefined}>
     <header>
       <strong><span aria-hidden="true">✦ </span>{t("home")}</strong>
       <div role="group" aria-label={t("language")}>
@@ -230,15 +240,19 @@ function App() {
       </div>
       {notificationToken && page !== "setup" && page !== "backup" &&
         <Notifications key={notificationToken} token={notificationToken}
-          navigate={(id, target) => void run(() => openRoom(id, target))} />}
+          navigationBusy={busy} navigate={(id, target) => void run(() => openRoom(id, target), "enter", true)} />}
       {self ? <button className="profile-button" disabled={busy} aria-label={t("profile")}
         title={t("profile")} aria-pressed={view === "profile"} onClick={() => go("profile")}>
         {self.avatar}
       </button> : page !== "backup" && page !== "login" && (account ?
-        <button disabled={busy} onClick={logout}>{t("exit")}</button> :
+        <LoadingButton actionKey="logout" disabled={busy} onClick={logout}>{t("exit")}</LoadingButton> :
         <button disabled={busy} onClick={() => navigate("login")}>{t("login")}</button>)}
     </header>
-    <fieldset className="card" disabled={busy} aria-busy={busy}>
+    {pending && (pending.centered || pending.key === "me" || slow
+      ? <LoadingStatus slow={slow} centered={pending.centered}
+          label={t(pending.key === "me" ? "loadingRefresh" : "loading")} />
+      : <span role="status" className="sr-only">{t("loading")}</span>)}
+    {pending?.key !== "initial" && <fieldset className="card" disabled={busy} aria-busy={busy}>
       {page === "home" ? <>
         <svg aria-hidden="true" viewBox="0 0 260 144" className="w-60 mx-auto">
           <ellipse cx="130" cy="132" rx="89" ry="7" fill="#e4ebe3"/>
@@ -259,27 +273,27 @@ function App() {
         {account ? <>
           <strong>{account.username}</strong>
           {!account.rooms.length && <p>{t("empty")}</p>}
-          {account.rooms.map(room => <button key={room.room_id} className="text-left"
-            onClick={() => void run(() => openRoom(room.room_id))}>
+          {account.rooms.map(room => <LoadingButton key={room.room_id} actionKey={"enter:" + room.room_id} className="text-left"
+            onClick={() => void run(() => openRoom(room.room_id), "enter:" + room.room_id, true)}>
             <span className="tracking-widest">{room.code}</span> · {room.nickname}
             <small>{t("start")} · {room.start_date}</small>
-          </button>)}
+          </LoadingButton>)}
           {actions}
           <button className="plain" onClick={() => navigate("rotate")}>{t("rotate")}</button>
-        </> : <button onClick={back}>{t("refresh")}</button>}
+        </> : <LoadingButton actionKey="me" onClick={() => back("me")}>{t("refresh")}</LoadingButton>}
       </> : page === "room" && data ? <>
         <Room roomId={roomId} key={roomId} roomRefresh={roomRefresh} data={data} action={action} view={view} go={go}
-          username={account!.username} rotate={() => navigate("rotate")} logout={logout} back={back} />
+          username={account!.username} rotate={() => navigate("rotate")} logout={logout} back={() => back()} />
       </> : page === "backup" ? <>
         <h1>{t("backup")}</h1>
         <p>{t("backupHelp")}</p>
         <LinkField label="recovery" url={backup} />
-        <button className="primary" onClick={() => void run(async () => {
+        <LoadingButton actionKey="saved" className="primary" onClick={() => void run(async () => {
           await resume(!account);
           setBackup("");
-        })}>{t("saved")}</button>
+        }, "saved", true)}>{t("saved")}</LoadingButton>
       </> : <>
-        {page !== "setup" && <button className="plain self-start" onClick={back}>← {t("back")}</button>}
+        {page !== "setup" && <LoadingButton actionKey="back" className="plain self-start" onClick={() => back()}>← {t("back")}</LoadingButton>}
         {intent && page !== intent && <strong>{t(intent)} {code}</strong>}
         <h1>{t(page)}</h1>
         {page === "join" ? <>
@@ -290,24 +304,24 @@ function App() {
                 setPreview(undefined);
               }} />
             </label>
-            {!preview ? <button className="primary">{t("preview")}</button> : <>
+            {!preview ? <LoadingButton actionKey="form" className="primary">{t("preview")}</LoadingButton> : <>
               <Summary settings={preview} />
-              {member ? <button type="button" className="primary"
-                onClick={() => void run(() => openRoom(member.room_id))}>{t("open")}</button>
+              {member ? <LoadingButton actionKey="enter" type="button" className="primary"
+                onClick={() => void run(() => openRoom(member.room_id), "enter", true)}>{t("open")}</LoadingButton>
               : !account ? <>
                 {!preview.can_join && <p>{t("loginOnly")}</p>}
                 <button type="button" className="primary" onClick={() => navigate("login")}>{t("login")}</button>
                 {preview.can_join && <button type="button" onClick={() => navigate("register")}>{t("register")}</button>}
               </> : preview.can_join ? <>
                 <Profile username={account.username} />
-                <button className="primary">{t("join")}</button>
+                <LoadingButton actionKey="form" className="primary">{t("join")}</LoadingButton>
               </> : <p>{t("closed")}</p>}
             </>}
           </form>
         </> : page === "create" && account ? <form onSubmit={enter}>
           <Configuration />
           <Profile username={account.username} />
-          <button className="primary">{t("create")}</button>
+          <LoadingButton actionKey="form" className="primary">{t("create")}</LoadingButton>
         </form> : <>
           <form key={page} onSubmit={enter}>
             {account ? <strong>{account.username}</strong> :
@@ -317,7 +331,7 @@ function App() {
             </label>}
             {page === "rotate" && <p>{t("rotateHelp")}</p>}
             <PasswordFields login={page === "login" || page === "rotate"} />
-            <button className="primary">{t(page)}</button>
+            <LoadingButton actionKey="form" className="primary">{t(page)}</LoadingButton>
           </form>
           {page === "login" && <>
             <button onClick={() => navigate("register")}>{t("register")}</button>
@@ -328,8 +342,8 @@ function App() {
         </>}
       </>}
       {message && <p className="notice" role="alert">{t(message)}</p>}
-    </fieldset>
-  </main>;
+    </fieldset>}
+  </main></PendingAction.Provider>;
 }
 
 createRoot(document.getElementById("root")!).render(<App />);

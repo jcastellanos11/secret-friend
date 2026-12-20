@@ -1,3 +1,4 @@
+import { LoadingButton } from "./Spinner";
 import { Confetti } from "./Confetti";
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog } from "./Dialog";
@@ -103,7 +104,7 @@ export function FinalePanel({finale, data, action, roomId}: {
         <option value="">{t("abstain")}</option>{candidates}
       </select>
     </label>
-    <button className="primary">{t(ballot ? "editVote" : "saveVote")}</button>
+    <LoadingButton actionKey="vote" className="primary">{t(ballot ? "editVote" : "saveVote")}</LoadingButton>
   </form>;
 
   if (!standings) return null;

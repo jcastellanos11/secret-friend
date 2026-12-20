@@ -2,7 +2,7 @@
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from .awards import standings
 from .notifications import notify
@@ -11,7 +11,8 @@ from .tables import (assignments, evidence, finals, meeting_photos, missions, pl
 
 NOTE = ASSIGN = 1
 AUTO_RATING = 3
-MISSED_RATING = -5
+MISSED_RATING = -2
+MISSION_WINDOW = timedelta(hours=12)
 MISSED_ASSIGNMENT = -3
 NO_MISSION = 5
 TRIPLE_DECLINE = -5
@@ -37,50 +38,88 @@ def total(db, room, player):
         score_events.c.room_id == room.id, score_events.c.player_id == player)) or 0
 
 
-def can_offer(attempts):
-    return (len(attempts) < MAX_ATTEMPTS
-            and not any(m.status in PENDING for m in attempts)
-            and sum(m.status == "rated" for m in attempts) < MAX_COMPLETED
-            and sum(m.status == "rejected" for m in attempts) < MAX_REJECTED)
+def utc(value):
+    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
+def day_start(room, day):
+    return datetime.combine(room.start_date + timedelta(days=day - 1), time.min,
+                            ZoneInfo(room.timezone)).astimezone(timezone.utc)
+
+
+def natural_deadline(mission):
+    return utc(mission.submitted_at if mission.status == "submitted" else mission.created_at) + MISSION_WINDOW
+
+
+def mission_deadline(room, mission):
+    return min(natural_deadline(mission), cutoff(room, room.days))
+
+
+def on_day(room, day, timestamp, fallback_day):
+    return day_start(room, day) <= utc(timestamp) < cutoff(room, day) if timestamp else day == fallback_day
+
+
+def declines(room, day, missions):
+    return sum(m.status == "rejected" and on_day(room, day, m.resolved_at, m.day) for m in missions)
+
+
+def can_offer(room, day, missions, today):
+    return (len(today) < MAX_ATTEMPTS
+            and not any(m.status in PENDING for m in missions)
+            and sum(m.status in ("rated", "auto_rated")
+                    and on_day(room, day, m.submitted_at, m.day) for m in missions) < MAX_COMPLETED
+            and declines(room, day, missions) < MAX_REJECTED)
 
 
 def auto_rate(db, room, m, recipient, now, penalize=False):
     db.execute(missions.update().where(missions.c.id == m.id).values(
-        status="auto_rated", rating=AUTO_RATING, rated_at=now))
+        status="auto_rated", rating=AUTO_RATING, rated_at=now, resolved_at=now))
     score(db, room, recipient, m.day, "rate:" + m.id, AUTO_RATING, now)
     notify(db, room.id, recipient, "mission_auto_rated", m.id, now)
     if penalize:
         score(db, room, m.giver, m.day, "missed_rating:" + m.id, MISSED_RATING, now)
 
 
-def settle_day(db, room, day, now):
-    pairs = db.execute(select(assignments).where(assignments.c.room_id == room.id)).all()
-    attempts = db.execute(select(missions).where(
-        missions.c.room_id == room.id, missions.c.day == day)).all()
+def settle_missions(db, room, now):
+    pending = db.execute(select(missions, assignments.c.recipient).join(assignments).where(
+        missions.c.room_id == room.id, missions.c.status.in_(PENDING), ~assignments.c.suspended))
     blocked = set(db.scalars(select(reports.c.ref).where(
         reports.c.room_id == room.id, reports.c.kind == "photo", reports.c.action.is_(None))))
+    for mission in pending:
+        deadline = mission_deadline(room, mission)
+        if now < deadline:
+            continue
+        if mission.status == "submitted":
+            auto_rate(db, room, mission, mission.recipient, deadline,
+                      penalize=mission.id not in blocked and deadline == natural_deadline(mission))
+        else:
+            db.execute(missions.update().where(missions.c.id == mission.id).values(
+                status="expired", resolved_at=deadline))
+
+
+def settle_day(db, room, day, now):
+    pairs = db.execute(select(assignments).where(assignments.c.room_id == room.id)).all()
+    attempts = db.execute(select(missions.c.giver, missions.c.status).where(
+        missions.c.room_id == room.id, missions.c.day == day)).all()
+    blocked_givers = set(db.scalars(select(missions.c.giver).where(
+        missions.c.room_id == room.id, missions.c.day < day,
+        or_(missions.c.status.in_(PENDING), missions.c.resolved_at >= cutoff(room, day)))))
     for pair in pairs:
         if pair.suspended:
             continue
         sent = [m for m in attempts if m.giver == pair.giver]
         if not any(m.status != "protected" for m in sent):
             score(db, room, pair.recipient, day, "no_mission", NO_MISSION, now)
-            # A protected cancellation alone does not establish sender responsibility.
-            if not sent:
+            if not sent and pair.giver not in blocked_givers:
                 score(db, room, pair.giver, day, "missed_assignment", MISSED_ASSIGNMENT, now)
-        for m in sent:
-            update = missions.update().where(missions.c.id == m.id)
-            if m.status == "submitted":
-                auto_rate(db, room, m, pair.recipient, now, penalize=m.id not in blocked)
-            elif m.status in ("offered", "accepted"):
-                db.execute(update.values(status="expired"))
     db.execute(settlements.insert().values(room_id=room.id, day=day, settled_at=now))
 
 
 def advance(db, room, now):
-    """Settle every elapsed local day once. Return zero outside the activity window."""
-    if not room.drawn_at or now.astimezone(ZoneInfo(room.timezone)).date() < room.start_date:
+    """Settle elapsed mission deadlines and local days under the room lock."""
+    if not room.drawn_at or now < day_start(room, 1):
         return 0
+    settle_missions(db, room, now)
     last = db.scalar(select(func.max(settlements.c.day)).where(settlements.c.room_id == room.id)) or 0
     for day in range(last + 1, room.days + 1):
         if now < cutoff(room, day):

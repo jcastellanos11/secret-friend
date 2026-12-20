@@ -79,7 +79,7 @@ def test_anonymous_note_and_catalog(client, pair):
     selected = play(client, giver)["suggestion"]
     mid = offer(client, giver, catalog_id=selected)
     row = play(client, recipient)["received"][0]
-    assert set(row) == {"id", "prompt", "day", "status", "rating"}
+    assert set(row) == {"id", "prompt", "day", "status", "rating", "deadline"}
     assert set(row["prompt"]) == {"en", "es", "tr"}
     assert decision(client, recipient, mid, "protect").status_code == 204
     assert play(client, giver)["score"] == 1
@@ -150,7 +150,7 @@ def test_offline_and_final_settlement(client, pair, pool):
     assert play(client, recipient)["received"][0]["rating"] == 3
     with pool.connect() as db:
         assert db.scalars(select(score_events.c.amount).where(
-            score_events.c.event == "missed_rating:" + mid)).all() == [-5]
+            score_events.c.event == "missed_rating:" + mid)).all() == [-2]
     assert play(client, recipient)["score"] == 0
     assert play(client, outsider)["sent"][0]["status"] == "expired"
     assert post(client, giver, "rate", id=mid, rating=4).status_code == 409
@@ -559,3 +559,127 @@ def test_notifications_delivery_privacy_and_read_status(client, pair, pool):
     assert inbox(receiver)["unread"] == 0
     assert all(item["read_at"] for item in inbox(receiver)["items"])
     assert inbox(giver)["unread"] == 4
+
+
+def test_mission_carries_through_midnight_with_independent_deadlines(client, pair, pool):
+    giver, recipient, _ = pair
+    at(2, 20)
+    mid = offer(client, giver)
+    assert play(client, recipient)["received"][0]["deadline"] == "2030-01-03T08:00:00Z"
+
+    at(2, 21)
+    view = play(client, giver)
+    assert view["day"] == 2 and view["sent"][0]["status"] == "offered"
+    assert view["next_attempt"] is None
+    assert post(client, giver, "notes", day=2, body="New day").status_code == 204
+    assert post(client, giver, "missions", day=2, attempt=1, custom="Wait").status_code == 409
+
+    at(3, 7)
+    submit(client, recipient, mid)
+    assert play(client, giver)["sent"][0]["deadline"] == "2030-01-03T19:00:00Z"
+    at(3, 18)
+    assert play(client, giver)["sent"][0]["status"] == "submitted"
+    deadline = at(3, 19)
+    assert post(client, giver, "rate", id=mid, rating=5).status_code == 409
+    run(pool, deadline)
+    run(pool, deadline)
+    assert play(client, giver)["next_attempt"] == 1
+    assert play(client, recipient)["received"][0]["rating"] == 3
+    with pool.connect() as db:
+        assert db.scalars(select(score_events.c.amount).where(
+            score_events.c.event == "missed_rating:" + mid)).all() == [-2]
+        assert db.scalars(select(score_events.c.amount).where(
+            score_events.c.event == "rate:" + mid)).all() == [3]
+
+    # The photo was submitted on day 2. Its assignment day has already closed.
+    assert play(client, giver)["gallery"] == []
+    at(3, 21)
+    assert play(client, giver)["gallery"][0]["day"] == 2
+
+
+def test_completion_expires_at_exact_deadline(client, pair):
+    giver, recipient, _ = pair
+    at(2, 20)
+    mid = offer(client, giver)
+    at(3, 7)
+    assert decision(client, recipient, mid, "accept").status_code == 204
+    at(3, 8)
+    response = client.post("/api/evidence/" + mid, headers=headers(recipient), content=jpeg())
+    assert response.status_code == 409
+    assert play(client, recipient)["received"][0]["status"] == "expired"
+    assert play(client, giver)["next_attempt"] == 1
+
+
+def test_final_cutoff_waives_short_evaluation_and_full_day_carryover_penalty(client, pair, pool):
+    from datetime import time
+    from app.tables import rooms
+
+    giver, recipient, _ = pair
+    with pool.begin() as db:
+        db.execute(rooms.update().where(rooms.c.id == giver["room_id"]).values(vote_time=time(6)))
+    at(5, 20)
+    mid = offer(client, giver)
+    submit(client, recipient, mid)
+    at(5, 21)
+    assert play(client, giver)["day"] == 5 and play(client, giver)["next_attempt"] is None
+    assert play(client, giver)["sent"][0]["deadline"] == "2030-01-06T03:00:00Z"
+    now = at(6, 3)
+    run(pool, now)
+    run(pool, now)
+    assert play(client, recipient)["received"][0]["rating"] == 3
+    assert play(client, giver)["day"] == 0
+    with pool.connect() as db:
+        giver_id = db.scalar(select(score_events.c.player_id).where(score_events.c.event == "assign:" + mid))
+        assert not db.scalar(select(score_events.c.amount).where(
+            score_events.c.event == "missed_rating:" + mid))
+        assert not db.scalar(select(score_events.c.amount).where(
+            score_events.c.player_id == giver_id, score_events.c.day == 5,
+            score_events.c.event == "missed_assignment"))
+
+
+def test_score_history_permissions_and_historical_adjustment_rank(client, pair, pool):
+    from app.tables import rooms
+
+    giver, recipient, host = pair
+    g = me(client, giver)["me"]
+    with pool.begin() as db:
+        db.execute(rooms.update().where(rooms.c.id == giver["room_id"]).values(teasing=True))
+        for event, amount in (("missed_rating:historical", -5), ("rate:historical", 4),
+                              ("rating_adjustment:historical", 3)):
+            db.execute(score_events.insert().values(
+                room_id=giver["room_id"], player_id=g, day=1, event=event, amount=amount, created_at=at(2)))
+
+    query = "/api/score-history"
+    assert client.get(query).status_code == 401
+    assert client.get(query + "?player_id=" + g, headers=headers(recipient)).status_code == 403
+    assert client.get(query + "?player_id=" + "f" * 32, headers=headers(host)).status_code == 404
+    own = client.get(query, headers=headers(giver)).json()
+    audited = client.get(query + "?player_id=" + g, headers=headers(host)).json()
+    assert own == audited
+    assert (own["earned"], own["penalties"], own["score"]) == (7, -5, 2)
+    assert {entry["action"] for entry in own["entries"]} == {"missed_rating", "rating", "rating_adjustment"}
+    assert all(set(entry) == {"day", "created_at", "action", "amount"} for entry in own["entries"])
+
+    at(6, 17)
+    result = play(client, giver)["finale"]["standings"]
+    assert (result[0]["player"], result[0]["score"], result[0]["rank"]) == (g, 12, 1)
+    assert {"golden", "judge"} <= set(result[0]["awards"])
+    assert result[0]["missed"] == 1
+    assert client.get(query, headers=headers(giver)).json()["score"] == result[0]["score"]
+
+
+def test_carried_rejection_counts_on_decision_day(client, pair, pool):
+    giver, recipient, _ = pair
+    at(2, 20)
+    carried = offer(client, giver)
+    at(2, 21)
+    assert decision(client, recipient, carried, "reject").status_code == 204
+    assert play(client, giver)["next_attempt"] == 1
+    for _ in range(2):
+        mid = offer(client, giver)
+        assert decision(client, recipient, mid, "reject").status_code == 204
+    assert play(client, giver)["next_attempt"] is None
+    with pool.connect() as db:
+        rows = db.execute(select(score_events.c.day, score_events.c.amount).where(
+            score_events.c.event.startswith("triple:"))).all()
+    assert rows == [(2, -5), (2, -5)]

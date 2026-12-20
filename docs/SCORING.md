@@ -9,8 +9,8 @@ All score events are authoritative on the server. Negative totals are allowed (p
 | Daily anonymous note sent | +1 | Confirmed |
 | Valid mission assigned | +1 | Confirmed base; see eligibility default |
 | Mission rated | +1…+5 | Confirmed |
-| Submitted mission not rated by cutoff (recipient) | +3 | Confirmed |
-| Submitted mission not rated by cutoff (sender) | −5 | Confirmed |
+| Submitted mission not rated by its deadline (recipient) | +3 | Confirmed |
+| Submitted mission not rated after a full evaluation window (sender) | −2 | Confirmed |
 | No mission assigned in eligible day | −3 | Proposed amount |
 | No mission received in eligible day | +5 | Proposed amount |
 | Three ordinary rejections in one day (recipient) | −5 | Both penalized confirmed; amount proposed |
@@ -24,16 +24,16 @@ All score events are authoritative on the server. Negative totals are allowed (p
 ## Eligibility and settlement defaults
 
 - Award assignment +1 for each valid mission when sent, including ordinary rejected missions. Reverse the point for substantiated misconduct, or a safety-cancelled mission pending review (restore only if cleared). This follows the user's per-mission reward but rejected-mission eligibility was not explicitly finalized.
-- No-mission daily events are assessed at the activity cutoff, only for active eligible relationships. Count valid assignments (including ordinary rejected ones), not safety-cancelled or void assignments. If no valid mission was received because of a protected cancellation, recipient qualifies for compensation; sender inactivity penalty applies only if responsible and had an opportunity to assign. Suppress penalties where moderation or suspension blocked play. No compensation for voluntary ordinary rejections. No stacking per missed mission.
+- No-mission daily events are assessed at the activity cutoff, only for active eligible relationships. Count valid assignments (including ordinary rejected ones), not safety-cancelled or void assignments. If no valid mission was received because of a protected cancellation, recipient qualifies for compensation; sender inactivity penalty applies only if responsible and had an opportunity to assign. Suppress penalties where moderation, suspension or an unresolved carryover blocked assignment throughout the day. No compensation for voluntary ordinary rejections. No stacking per missed mission.
 - Triple rejection penalty is once per relationship/day per participant role. Protected declines and safety reports never count. Both participants may incur different penalties through their two roles on the same day.
-- Unrated-photo fallback is applied once per submitted mission at cutoff; no penalty for a mission without submitted evidence. If moderation prevents rating, protect innocent sender from penalty and still give recipient fallback if evidence is valid.
+- Unrated-photo fallback is applied once per submitted mission at its individual deadline; no penalty for a mission without submitted evidence. If moderation prevents rating or the final cutoff shortens the 12-hour window, protect the sender from penalty and still give recipient fallback if evidence is valid.
 - A player can send 3 completed missions and have 2 rejected attempts, for 5 ordinary attempts, before the completion limit closes. If every valid attempt earns +1, maximum regular daily score is 21 (1 note + 5 assignments + 15 received mission points). A rejection-free perfect day earns 19. Earlier 19-point maximum estimates assumed no extra rejected attempts. Protected cancellations can require separate adjustments; do not use a hardcoded daily maximum for score validation.
 - Guess bonus/penalty uses configured duration, not elapsed calendar days. Example: 5 days → ±10; 7 → ±14; 14 → ±28. Correct guess rewards guesser and penalizes their actual giver in one transaction. No bonus simply for remaining hidden. A suspended/expelled relationship is excluded from guess scoring.
 - Keep individual scores private until reveal; no live public leaderboard. Tied scores share rank (competition ranking default: 1, 1, 3).
 
 ## Example (7-day game)
 
-Player sends 6 notes, assigns 12 valid missions, receives mission ratings totaling 40, misses one assignment day (−3), receives none on one eligible day (+5), misses one evaluation (−5), has one triple-rejection penalty (−5), guesses correctly (+14), and is discovered (−14): 6+12+40−3+5−5−5+14−14 = **50 points**. Rating sum includes any auto-ratings received. This is a scoring illustration, not a complete event timeline.
+Player sends 6 notes, assigns 12 valid missions, receives mission ratings totaling 40, misses one assignment day (−3), receives none on one eligible day (+5), misses one evaluation (−2), has one triple-rejection penalty (−5), guesses correctly (+14), and is discovered (−14): 6+12+40−3+5−2−5+14−14 = **53 points**. Rating sum includes any auto-ratings received. This is a scoring illustration, not a complete event timeline.
 
 ## Awards
 

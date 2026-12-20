@@ -31,11 +31,11 @@ Confirmed limits: up to 3 completed missions and up to 3 ordinary rejections per
 State flow:
 - `offered` → `accepted` → `submitted` (one photo) → `rated` (integer 1–5).
 - `offered` or `accepted` → `rejected` (ordinary or protected decline); ordinary rejection allows replacement subject to limits. A player may decline without having to justify a safety concern.
-- `offered`/`accepted` → `expired` at cutoff if no submission; accepted but unfinished has no penalty and no reward. **Default:** unanswered offers expire without rejection too. No replacement while an offer is unresolved except after decline/cancellation; no rollover.
-- `submitted` → `auto_rated` at cutoff if sender failed to rate: recipient +3, sender −5. A submitted photo blocks new assignments until rated or auto-rated. No rating changes after settlement (default).
+- `offered`/`accepted` → `expired` 12 hours after assignment or at the final activity cutoff, whichever comes first. Unfinished and unanswered missions have no completion points or rejection penalty. Unresolved missions can carry over and block replacement.
+- `submitted` → `auto_rated` 12 hours after submission or at the final activity cutoff, whichever comes first. Recipient +3, sender −2 only if the full evaluation window elapsed and moderation did not block access. A submitted photo blocks new assignments until rated or auto-rated. No rating changes after settlement (default).
 - Serious report → `under_review`/`cancelled` as appropriate; see moderation. Do not force an unsafe task to be completed.
 
-Photo evidence is mandatory for completion, one per mission. Sender can see their own recipient's submission and rate it; receiver sees their own rating. **Default:** submission is final, valid evidence earns at least 1 point, no rating 0, no AI verification. Record submission and rating separately. If a mission is not rated by cutoff, settle it automatically even if nobody is online. Rating is subjective; no complex appeals for MVP.
+Photo evidence is mandatory for completion, one per mission. Sender can see their own recipient's submission and rate it; receiver sees their own rating. **Default:** submission is final, valid evidence earns at least 1 point, no rating 0, no AI verification. Record submission and rating separately. If a mission is not rated by its evaluation deadline, settle it automatically even if nobody is online. Daily notes and assignment attempts still reset at local midnight. Completion and ordinary rejection limits apply on the local day of submission and rejection respectively. A carryover that blocks the entire day waives the missed assignment penalty. Rating is subjective; no complex appeals for MVP.
 
 ## Daily gallery and memory album
 

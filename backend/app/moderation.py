@@ -4,7 +4,7 @@ import re
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, case, select
 
 from . import schemas as s, scoring
 from .auth import authenticate, engine, room_session
@@ -21,10 +21,16 @@ def visible_photos(room):
         missions.c.room_id == room.id, evidence.c.mission_id.not_in(pending))
 
 
+def photo_day(room):
+    # A carried mission belongs to the gallery day on which its photo was submitted.
+    return case(*[(missions.c.submitted_at < scoring.cutoff(room, day), day)
+                  for day in range(1, room.days + 1)], else_=missions.c.day)
+
+
 def published(room):
     released = select(settlements.c.day).where(settlements.c.room_id == room.id)
     return (visible_photos(room).join(assignments).join(players, players.c.id == assignments.c.recipient)
-            .where(missions.c.day.in_(released), missions.c.status.in_(["rated", "auto_rated"]),
+            .where(photo_day(room).in_(released), missions.c.status.in_(["rated", "auto_rated"]),
                    players.c.expelled_at.is_(None), evidence.c.photo_id.is_not(None)))
 
 
@@ -39,8 +45,8 @@ def meetings(room):
 
 def gallery(db, room):
     query = published(room).with_only_columns(
-        evidence.c.photo_id.label("id"), missions.c.day, players.c.nickname, players.c.avatar
-    ).order_by(missions.c.day, evidence.c.photo_id)
+        evidence.c.photo_id.label("id"), photo_day(room).label("day"), players.c.nickname, players.c.avatar
+    ).order_by("day", evidence.c.photo_id)
     photos = list(db.execute(query).mappings())
     for p in db.execute(meetings(room).order_by(meeting_photos.c.id)):
         photos.append(dict(id=p.id, day=None, nickname=p.nickname, avatar=p.avatar))
@@ -144,7 +150,7 @@ def report(body: s.Report, identity=Depends(room_session), pool: Engine = Depend
             if m and m.status in ("offered", "accepted", "protected"):
                 subject = m.giver
                 if m.status != "protected":
-                    db.execute(missions.update().where(missions.c.id == ref).values(status="protected"))
+                    db.execute(missions.update().where(missions.c.id == ref).values(status="protected", resolved_at=now))
                     scoring.score(db, room, subject, m.day, "reverse:" + ref, -scoring.ASSIGN, now)
         if not subject or subject == me.id:
             raise HTTPException(404, "not_found")
@@ -156,14 +162,14 @@ def report(body: s.Report, identity=Depends(room_session), pool: Engine = Depend
                    subject=subject, kind=body.kind, ref=ref, reason=body.reason, created_at=now))
 
 
-def remove_photo(db, room, mid):
+def remove_photo(db, room, mid, now):
     if db.execute(meeting_photos.delete().where(
             meeting_photos.c.room_id == room.id, meeting_photos.c.id == mid)).rowcount:
         return
     db.execute(evidence.delete().where(evidence.c.mission_id == mid))
     # Unrated evidence can no longer be evaluated. Keep already earned ratings.
     db.execute(missions.update().where(missions.c.id == mid, missions.c.status == "submitted")
-               .values(status="expired"))
+               .values(status="expired", resolved_at=now))
 
 
 @router.post("/withdraw", status_code=204)
@@ -179,7 +185,7 @@ def withdraw(body: s.PhotoTarget, identity=Depends(room_session), pool: Engine =
         if not db.scalar(select(missions.c.id).join(assignments).join(evidence).where(
                 missions.c.room_id == room.id, missions.c.id == body.id, assignments.c.recipient == me.id)):
             raise HTTPException(404, "not_found")
-        remove_photo(db, room, body.id)
+        remove_photo(db, room, body.id, now)
 
 
 def expel(db, room, subject, now):
@@ -199,7 +205,7 @@ def expel(db, room, subject, now):
         if pending and pending.status == "submitted" and pair.recipient != subject:
             scoring.auto_rate(db, room, pending, pair.recipient, now)
         elif pending:
-            db.execute(missions.update().where(missions.c.id == pending.id).values(status="expired"))
+            db.execute(missions.update().where(missions.c.id == pending.id).values(status="expired", resolved_at=now))
 
 
 @router.post("/resolve", status_code=204)
@@ -219,6 +225,6 @@ def resolve(body: s.Resolution, identity=Depends(room_session), pool: Engine = D
             day = db.scalar(select(missions.c.day).where(missions.c.id == case.ref))
             scoring.score(db, room, case.subject, day, "restore:" + case.ref, scoring.ASSIGN, now)
         if case.kind == "photo" and body.action != "dismiss":
-            remove_photo(db, room, case.ref)
+            remove_photo(db, room, case.ref, now)
         db.execute(reports.update().where(reports.c.id == case.id).values(
             reviewer=me.id, action=body.action, resolved_at=now))

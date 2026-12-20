@@ -105,6 +105,7 @@ missions = sa.Table(
     sa.Column("was_accepted", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.Column("submitted_at", sa.DateTime(timezone=True)),
     sa.Column("rated_at", sa.DateTime(timezone=True)),
+    sa.Column("resolved_at", sa.DateTime(timezone=True)),
     sa.ForeignKeyConstraint(["room_id", "giver"], ["assignments.room_id", "assignments.giver"]),
     sa.UniqueConstraint("room_id", "giver", "day", "attempt"),
     sa.CheckConstraint("day BETWEEN 1 AND 14 AND attempt BETWEEN 1 AND 8"),

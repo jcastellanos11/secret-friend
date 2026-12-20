@@ -31,7 +31,7 @@ type Player = { nickname: string; avatar: string };
 export type DailyNote = {day: number; body: string; sweet: import("./gifts").Sweet | null};
 type Prompt = Record<string, string>;
 export type Mission = {
-  id: string; day: number; prompt: Prompt; rating: number | null;
+  id: string; day: number; prompt: Prompt; rating: number | null; deadline: string | null;
   status: "offered" | "accepted" | "submitted" | "rated" | "auto_rated" | "rejected" | "protected" | "expired";
 };
 export type Standing = {

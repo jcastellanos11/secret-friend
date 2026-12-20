@@ -1,3 +1,4 @@
+import { LoadingButton, LoadingStatus, useSlowRequest } from "./Spinner";
 import { useEffect, useId, useRef, useState } from "react";
 import i18next from "i18next";
 import { request } from "./api";
@@ -24,11 +25,15 @@ type Item = {
 type Inbox = {unread: number; items: Item[]};
 const t = (key: string) => i18next.t(key);
 
-export function Notifications({token, navigate}: {token: string; navigate: (roomId: string, view: View) => void}) {
+export function Notifications({token, navigate, navigationBusy = false}: {
+  token: string; navigate: (roomId: string, view: View) => void; navigationBusy?: boolean;
+}) {
   const [inbox, setInbox] = useState<Inbox>();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<string | null>(null);
+  const panelLoading = open && !inbox && !error;
+  const slow = useSlowRequest(saving ?? (panelLoading ? "inbox" : null));
   const [revision, setRevision] = useState(0);
   const panelId = useId();
   const anchor = useRef<HTMLDivElement>(null);
@@ -89,7 +94,8 @@ export function Notifications({token, navigate}: {token: string; navigate: (room
   }, [open]);
 
   async function read(item?: Item, follow = false) {
-    setSaving(true);
+    if (saving || (follow && navigationBusy)) return;
+    setSaving(item ? `${item.id}:${follow ? "open" : "read"}` : "all");
     try {
       if (!item?.read_at) {
         await request(item ? `notifications/${item.id}/read` : "notifications/read-all", {}, token);
@@ -102,7 +108,7 @@ export function Notifications({token, navigate}: {token: string; navigate: (room
     } catch {
       setError(true);
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   }
 
@@ -124,16 +130,17 @@ export function Notifications({token, navigate}: {token: string; navigate: (room
     <section className="notification-panel" id={panelId} hidden={!open}>
       <div className="notification-heading">
         <h2>{t("notifications")}</h2>
-        <button type="button" disabled={saving || !unread} onClick={() => void read()}>{t("notificationReadAll")}</button>
+        <LoadingButton type="button" pending={saving === "all"} disabled={Boolean(saving) || !unread} onClick={() => void read()}>{t("notificationReadAll")}</LoadingButton>
       </div>
       {error && <p role="status">{t("notificationError")}</p>}
-      {!error && !inbox && <small>{t("notificationLoading")}</small>}
+      {panelLoading && <LoadingStatus slow={slow} label={t("notificationLoading")} />}
+      {saving && slow && <small role="status">{t("loadingSlow")}</small>}
       {inbox?.items.length === 0 && <small>{t("notificationEmpty")}</small>}
       <ul>
         {inbox?.items.map(item => {
           const [icon] = events[item.kind];
           return <li key={item.id} className="notification-item" data-unread={!item.read_at}>
-            <button className="notification-link" type="button" disabled={saving} onClick={() => void read(item, true)}>
+            <LoadingButton className="notification-link" type="button" pending={saving === item.id + ":open"} disabled={Boolean(saving) || navigationBusy} onClick={() => void read(item, true)}>
               <span aria-hidden="true">{icon}</span>
               <span>
                 <strong>{t("notification_" + item.kind)}</strong>
@@ -141,9 +148,9 @@ export function Notifications({token, navigate}: {token: string; navigate: (room
                   i18next.language, {dateStyle: "short", timeStyle: "short", timeZone: item.timezone},
                 )}</time> · {t(item.read_at ? "notificationRead" : "notificationNew")}</small>
               </span>
-            </button>
-            {!item.read_at && <button className="plain" type="button" disabled={saving}
-              onClick={() => void read(item)}>{t("notificationMarkRead")}</button>}
+            </LoadingButton>
+            {!item.read_at && <LoadingButton className="plain" type="button" pending={saving === item.id + ":read"}
+              disabled={Boolean(saving)} onClick={() => void read(item)}>{t("notificationMarkRead")}</LoadingButton>}
           </li>;
         })}
       </ul>

@@ -362,3 +362,49 @@ header .notification-link { flex: 1; display: flex; gap: .45rem; text-align: lef
 .daily-task-copy small { color: inherit; }
 .daily-task-count { white-space: nowrap; }
 .game-shell .daily-task progress { display: block; margin-top: .3rem; height: .3rem; width: min(100%, 9rem); color: inherit; }
+
+.spinner {
+  display: inline-block;
+  width: .95em;
+  height: .95em;
+  flex: none;
+  vertical-align: -.12em;
+  border: .14em solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spinner-turn .75s linear infinite;
+}
+.spinner-large { font-size: 1.8rem; }
+button > .spinner { margin-inline-end: .4em; }
+button[aria-busy="true"] { opacity: .8; cursor: progress; }
+.loading-status {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  color: #165c50;
+  font-size: .875rem;
+}
+main > .loading-status { margin: 0 .4rem .65rem; }
+.loading-centered { min-height: 6rem; flex-direction: column; justify-content: center; text-align: center; }
+@keyframes spinner-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+main > .loading-slow {
+  position: sticky;
+  top: .5rem;
+  z-index: 9;
+  padding: .5rem .65rem;
+  border-radius: .75rem;
+  background: #fff5e2;
+}
+
+.score-history-card { position: relative; }
+.score-history-card h1 { text-decoration: underline dotted; text-underline-offset: .17em; }
+.score-history-trigger {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border-radius: inherit;
+  background: transparent;
+}
+.score-audit-select select { display: block; width: 100%; padding: .65rem; margin: .35rem 0; background: #e7f2ec; border-radius: .7rem; }
+.mission-countdown { color: inherit; font-variant-numeric: tabular-nums; }

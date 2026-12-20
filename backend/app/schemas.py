@@ -189,6 +189,7 @@ class Rating(Input):
 
 
 class Mission(BaseModel):
+    deadline: datetime | None = None
     id: str
     day: int
     prompt: Prompt

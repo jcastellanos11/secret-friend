@@ -9,7 +9,7 @@ export function ScoringGuide({days}: {days: number}) {
       ["pointsAuto", "+3"], ["pointsNoMission", "+5"], ["pointsCorrect", "+" + identityPoints],
     ]},
     {key: "pointPenalties", tone: "negative", rows: [
-      ["pointsNoAssignment", "−3"], ["pointsMissedRating", "−5"], ["pointsTriple", "−5"],
+      ["pointsNoAssignment", "−3"], ["pointsMissedRating", "−2"], ["pointsTriple", "−5"],
       ["pointsReversal", "−1"], ["pointsDiscovered", "−" + identityPoints],
     ]},
     {key: "neutralPoints", tone: "neutral", rows: [

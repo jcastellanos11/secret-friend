@@ -21,9 +21,9 @@ function Letter({note, close, action}: {note: DailyNote; close: () => void; acti
       <h2 id="letter-title" className="mt-3">{t("note")} · {t("day")} {note.day}</h2>
     </div>
     <p className="my-5 whitespace-pre-wrap font-serif text-xl leading-relaxed">{note.body}</p>
-    <Report kind="note" target={String(note.day)} action={(path, body) => {
+    <Report kind="note" target={String(note.day)} withinDialog action={async (path, body, indicator) => {
+      await action(path, body, indicator);
       dialog.current?.close();
-      action(path, body);
     }} />
   </dialog>;
 }

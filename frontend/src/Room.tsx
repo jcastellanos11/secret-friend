@@ -1,3 +1,4 @@
+import { LoadingButton } from "./Spinner";
 import { Confetti } from "./Confetti";
 import { ScoringGuide } from "./ScoringGuide";
 import { FinalePanel } from "./Finale";
@@ -161,8 +162,8 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
       </button>)}
     </nav>
     <div className="flex justify-between gap-1">
-      <button className="plain" onClick={back}>← {t("rooms")}</button>
-      <button className="plain" onClick={() => action("me")}>↻ {t("refresh")}</button>
+      <LoadingButton actionKey="back" className="plain" onClick={back}>← {t("rooms")}</LoadingButton>
+      <LoadingButton actionKey="me" className="plain" onClick={() => action("me")}>↻ {t("refresh")}</LoadingButton>
     </div>
     {view === "profile" ? <>
       <h1>{t("profile")}</h1>
@@ -177,14 +178,14 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
         <label>{t("displayName")}
           <input name="nickname" required maxLength={32} autoComplete="nickname" defaultValue={self.nickname} />
         </label>
-        <button>{t("saveName")}</button>
+        <LoadingButton actionKey="nickname">{t("saveName")}</LoadingButton>
       </form>
       <form onSubmit={e => {
         e.preventDefault();
         action("avatar", {avatar: new FormData(e.currentTarget).get("avatar")});
       }}>
         <AvatarPicker current={self.avatar} />
-        <button>{t("saveAvatar")}</button>
+        <LoadingButton actionKey="avatar">{t("saveAvatar")}</LoadingButton>
       </form>
       <form key={"wishes:" + data.wishlist} onSubmit={e => {
         e.preventDefault();
@@ -192,18 +193,18 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
       }}>
         <Wishes text={data.wishlist} />
         <div className="flex flex-wrap gap-2">
-          <button>{t("save")}</button>
-          <button type="button" className="plain" onClick={e => {
+          <LoadingButton actionKey="wishlist">{t("save")}</LoadingButton>
+          <LoadingButton actionKey="wishlist:clear" type="button" className="plain" onClick={e => {
             if (!data.wishlist) e.currentTarget.form?.reset();
-            action("wishlist", {wishlist: ""});
+            action("wishlist", {wishlist: ""}, "wishlist:clear");
           }}>
             {t("clearWishlist")}
-          </button>
+          </LoadingButton>
         </div>
       </form>
       <h2>{t("accountSettings")}</h2>
       <button onClick={rotate}>{t("rotate")}</button>
-      <button className="plain" onClick={logout}>{t("exit")}</button>
+      <LoadingButton actionKey="logout" className="plain" onClick={logout}>{t("exit")}</LoadingButton>
     </> : view === "results" || view === "album" ? <>
       <button className="plain self-start" onClick={() => go("dashboard")}>← {t("dashboard")}</button>
       {view === "results" && play?.finale?.standings &&
@@ -232,14 +233,14 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
             {[p.id === self.id && t("you"), p.role !== "player" && t(p.role)].filter(Boolean).join(" · ")}
           </small>}
           {lobby && self.role === "host" && p.role === "player" &&
-            <button onClick={() => action("nominate", {player_id: p.id})}>{t("nominate")}</button>}
+            <LoadingButton actionKey={"nominate:" + p.id} onClick={() => action("nominate", {player_id: p.id}, "nominate:" + p.id)}>{t("nominate")}</LoadingButton>}
         </li>)}</ul>
-        {lobby && self.role === "nominee" && <button className="primary" onClick={() => action("accept")}>{t("accept")}</button>}
+        {lobby && self.role === "nominee" && <LoadingButton actionKey="accept" className="primary" onClick={() => action("accept")}>{t("accept")}</LoadingButton>}
         {lobby && self.role === "host" && <>
           {!ready && <small>{t("not_ready")}</small>}
-          <button disabled={!ready} className="primary" onClick={() => {
+          <LoadingButton actionKey="draw" disabled={!ready} className="primary" onClick={() => {
             if (confirm(t("confirm"))) action("draw");
-          }}>{t("draw")}</button>
+          }}>{t("draw")}</LoadingButton>
         </>}
         <ScoringGuide days={settings.days} />
       </>

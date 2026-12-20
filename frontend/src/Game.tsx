@@ -1,5 +1,7 @@
+import { LoadingButton } from "./Spinner";
+import { ScoreHistory } from "./ScoreHistory";
 import { DailyTasks } from "./DailyTasks";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import i18next from "i18next";
 import type { Dashboard, Mission, Play } from "./api";
 import { SurpriseJar } from "./SurpriseJar";
@@ -33,7 +35,7 @@ function NoteForm({ day, action }: {day: number; action: Action}) {
         </div>
       </div>)}
     </fieldset>
-    <button className="primary">{t("sendNote")}</button>
+    <LoadingButton actionKey="notes" className="primary">{t("sendNote")}</LoadingButton>
   </form>;
 }
 
@@ -62,8 +64,24 @@ function OfferForm({ play, action }: {play: Play; action: Action}) {
       </select>
       <p>{text(play.choices[choice])}</p>
     </>}
-    <button className="primary">{t("sendMission")}</button>
+    <LoadingButton actionKey="missions" className="primary">{t("sendMission")}</LoadingButton>
   </form>;
+}
+
+function MissionDeadline({deadline, sent, status}: {deadline: string; sent: boolean; status: Mission["status"]}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const minutes = Math.max(0, Math.ceil((Date.parse(deadline) - now) / 60_000));
+  const remaining = minutes
+    ? i18next.t("missionTimeRemaining", {hours: Math.floor(minutes / 60), minutes: minutes % 60})
+    : t("missionDeadlineReached");
+  return <small className="mission-countdown">
+    {t(status === "submitted" ? (sent ? "evaluationTime" : "waitingEvaluationTime")
+      : sent ? "waitingCompletionTime" : "completionTime")} · {remaining}
+  </small>;
 }
 
 function MissionCard({ m, sent, roomId, action, hidden }: {
@@ -71,12 +89,13 @@ function MissionCard({ m, sent, roomId, action, hidden }: {
   m: Mission; sent: boolean; roomId: string; action: Action;
 }) {
   const {id, status} = m;
-  const respond = (decision: string) => action("decision", {id, decision});
+  const respond = (decision: string) => action("decision", {id, decision}, `decision:${id}:${decision}`);
   return <article className="panel mission" data-status={status}>
     <small className="mission-status">{t("day")} {m.day} · {t(status)} {m.rating && "★ " + m.rating + "/5"}</small>
+    {m.deadline && !hidden && <MissionDeadline deadline={m.deadline} sent={sent} status={status} />}
     {status !== "protected" && <strong className="whitespace-pre-wrap">{text(m.prompt)}</strong>}
     {!sent && status === "offered" &&
-      <button className="primary" onClick={() => respond("accept")}>{t("take")}</button>}
+      <LoadingButton actionKey={`decision:${id}:accept`} className="primary" onClick={() => respond("accept")}>{t("take")}</LoadingButton>}
     {!sent && status === "accepted" && <form onSubmit={e => {
       e.preventDefault();
       const photo = new FormData(e.currentTarget).get("photo");
@@ -84,11 +103,11 @@ function MissionCard({ m, sent, roomId, action, hidden }: {
     }}>
       <small>{t("privacy")} {t("retention")}</small>
       <input type="file" name="photo" aria-label={t("photo")} accept="image/jpeg,image/png,image/webp" required />
-      <button className="primary">{t("upload")}</button>
+      <LoadingButton actionKey={"evidence/" + id} className="primary">{t("upload")}</LoadingButton>
     </form>}
     {!sent && (status === "offered" || status === "accepted") && <>
-      <button onClick={() => { if (confirm(t("declineConfirm"))) respond("reject"); }}>{t("decline")}</button>
-      <button className="plain" onClick={() => respond("protect")}>{t("protect")}</button>
+      <LoadingButton actionKey={`decision:${id}:reject`} onClick={() => { if (confirm(t("declineConfirm"))) respond("reject"); }}>{t("decline")}</LoadingButton>
+      <LoadingButton actionKey={`decision:${id}:protect`} className="plain" onClick={() => respond("protect")}>{t("protect")}</LoadingButton>
     </>}
     {!sent && ["offered", "accepted", "protected"].includes(status) &&
       <Report kind="mission" target={id} action={action} />}
@@ -96,16 +115,16 @@ function MissionCard({ m, sent, roomId, action, hidden }: {
     {!hidden && (status === "submitted" || m.rating !== null) && <>
       <Photo id={id} roomId={roomId} auto={sent && status === "submitted"} />
       {sent ? <Report kind="photo" target={id} action={action} /> :
-        <button className="plain" onClick={() => {
-          if (confirm(t("withdrawConfirm"))) action("withdraw", {id});
-        }}>{t("withdraw")}</button>}
+        <LoadingButton actionKey={"withdraw:" + id} className="plain" onClick={() => {
+          if (confirm(t("withdrawConfirm"))) action("withdraw", {id}, "withdraw:" + id);
+        }}>{t("withdraw")}</LoadingButton>}
     </>}
     {!hidden && sent && status === "submitted" && <fieldset>
       <legend>{t("rate")}</legend>
       <div className="grid grid-cols-5 gap-1">{[1,2,3,4,5].map(rating =>
-        <button className="px-1" key={rating} onClick={() => {
-          if (confirm("★ " + rating + "/5 · " + t("rateConfirm"))) action("rate", {id, rating});
-        }}>{rating} ★</button>)}</div>
+        <LoadingButton actionKey={`rate:${id}:${rating}`} className="px-1" key={rating} onClick={() => {
+          if (confirm("★ " + rating + "/5 · " + t("rateConfirm"))) action("rate", {id, rating}, `rate:${id}:${rating}`);
+        }}>{rating} ★</LoadingButton>)}</div>
     </fieldset>}
   </article>;
 }
@@ -152,6 +171,7 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   data: Dashboard; action: Action; roomId: string; roomRefresh: number; view: View; go: (view: View) => void;
 }) {
   const {play, settings, recipient} = data;
+  const [showHistory, setShowHistory] = useState(false);
   if (!play) return <>
     <h1>{t(view === "dashboard" ? data.state : view)}</h1>
     {view !== "dashboard" && <p>{t("startsSoon")}</p>}
@@ -170,13 +190,18 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   if (view === "dashboard") {
     const today = day || settings.days;
     return <>
-      <section className="match">
+      <section className="match score-history-card">
         <strong>{day ? t("day") + " " + day + " / " + settings.days : t("ended")}</strong>
         <progress className="block w-full my-3 h-2" aria-label={t("day")} max={settings.days} value={today} />
         <h1>{t("score")} · {play.score}</h1>
         {day > 0 && <small className="mt-2">{t("until")} {new Date(play.cutoff).toLocaleString(i18next.language,
           {timeZone: settings.timezone, dateStyle: "medium", timeStyle: "short"})} · {settings.timezone}</small>}
+        <button type="button" className="score-history-trigger"
+          aria-haspopup="dialog" aria-label={`${t("scoreHistory")} · ${play.score}`}
+          title={t("scoreHistory")} onClick={() => setShowHistory(true)} />
       </section>
+      {showHistory && <ScoreHistory roomId={roomId} timezone={settings.timezone}
+        members={data.members} me={data.me} revision={roomRefresh} close={() => setShowHistory(false)} />}
       {match}
       <DailyTasks play={play} hasRecipient={Boolean(recipient)} go={go} />
       <section className="grid gap-2">
@@ -243,8 +268,8 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   }
 
   const list = sent ? play.sent : play.received;
-  const current = list.filter(m => m.day === day);
-  const past = list.filter(m => m.day !== day);
+  const current = list.filter(m => m.day === day || (day > 0 && m.deadline));
+  const past = list.filter(m => m.day !== day && !(day > 0 && m.deadline));
   const cards = (items: Mission[]) => items.map(m =>
     <MissionCard hidden={play.hidden_photos.includes(m.id)} key={m.id} m={m} sent={sent} action={action} roomId={roomId} />);
   return <>

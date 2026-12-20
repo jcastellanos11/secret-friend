@@ -71,6 +71,7 @@ def pool(original_pool):
             import_module("migrations.versions.0005_moderation").upgrade()
             import_module("migrations.versions.0006_finale").upgrade()
             import_module("migrations.versions.0007_notifications").upgrade()
+            import_module("migrations.versions.0008_mission_resolution").upgrade()
     return original_pool
 
 
