@@ -788,3 +788,19 @@ def test_second_review_photo_hidden_from_gallery_during_request_window(client, p
     assert not play(client, reviewer)["gallery"]
     at(3, 8)
     assert play(client, reviewer)["gallery"]
+
+
+def test_game_incident_compensation_counts_only_as_points(client, pair, pool):
+    player, _, _ = pair
+    player_id = me(client, player)["me"]
+    event = "day1_game_incident_compensation"
+    with pool.begin() as db:
+        db.execute(score_events.insert().values(
+            room_id=player["room_id"], player_id=player_id, day=1, event=event, amount=4, created_at=at(2)))
+    audit = client.get("/api/score-history", headers=headers(player)).json()
+    assert audit["score"] == audit["earned"] == 4
+    assert [(entry["action"], entry["amount"]) for entry in audit["entries"]] == [(event, 4)]
+    at(6, 17)
+    leader = play(client, player)["finale"]["standings"][0]
+    assert (leader["player"], leader["rank"], leader["score"]) == (player_id, 1, 14)
+    assert leader["completed"] == leader["notes"] == 0

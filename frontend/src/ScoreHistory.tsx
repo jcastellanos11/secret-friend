@@ -61,7 +61,8 @@ export function ScoreHistory({roomId, timezone, members, me, revision, close}: {
       {[...days].map(([day, entries]) => <section className="mb-3" key={day}>
         <h3 className="font-bold">{t("day")} {day}</h3>
         <ul>{entries.map((entry, index) => <li key={index}>
-          <span>{t("scoreEvent_" + entry.action)}
+          <span>{entry.action === "day1_game_incident_compensation" && <span aria-hidden="true">🎁 </span>}
+            {t("scoreEvent_" + entry.action)}
             <small><time dateTime={entry.created_at}>{timestamp.format(new Date(entry.created_at))}</time></small>
           </span>
           <strong className="shrink-0">{amounts.format(entry.amount)}</strong>

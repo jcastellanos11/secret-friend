@@ -15,7 +15,8 @@ from .tables import missions, players, score_events
 router = APIRouter(prefix="/api")
 ScoreAction = Literal["note", "assign", "rating", "automatic_rating", "missed_rating",
                       "no_mission", "missed_assignment", "triple", "reverse", "restore",
-                      "solver", "discovered", "rating_adjustment", "second_review", "other"]
+                      "solver", "discovered", "rating_adjustment", "second_review",
+                      "day1_game_incident_compensation", "other"]
 
 
 class ScoreEntry(BaseModel):
@@ -33,6 +34,8 @@ class ScoreHistory(BaseModel):
 
 
 def action_for(event, automatically_rated):
+    if event == "day1_game_incident_compensation":
+        return event
     kind, _, ref = event.partition(":")
     if kind == "rate":
         return "automatic_rating" if ref in automatically_rated else "rating"

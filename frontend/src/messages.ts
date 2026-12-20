@@ -260,6 +260,7 @@ const labels: Record<string, [string, string, string]> = {
   secondReviewNoReviewer: ["No eligible reviewer is available in this room.", "No hay participantes elegibles para revisar en esta sala.", "Bu odada değerlendirme yapabilecek uygun katılımcı yok."],
   notification_second_review_assigned: ["You have an anonymous second review to evaluate.", "Tienes una segunda revisión anónima pendiente.", "Seni bekleyen anonim bir ikinci değerlendirme var."],
   notification_second_review_resolved: ["Your second review is resolved. Check your mission history.", "Tu segunda revisión se resolvió. Consulta tu historial de misiones.", "İkinci değerlendirmen sonuçlandı. Görev geçmişine bak."],
+  scoreEvent_day1_game_incident_compensation: ["Game issue compensation", "Compensación por incidencias del juego", "Oyun aksaklıkları için telafi puanı"],
   scoreEvent_second_review: ["Second review adjustment", "Ajuste por segunda revisión", "İkinci değerlendirme düzeltmesi"],
   taskSendNote: ["Send a note", "Enviar una nota", "Not gönder"],
   taskNoteEarned: ["Daily point earned", "Punto diario ganado", "Günlük puan kazanıldı"],
