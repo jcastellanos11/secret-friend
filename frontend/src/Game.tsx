@@ -1,3 +1,4 @@
+import { DailyTasks } from "./DailyTasks";
 import { useId, useState } from "react";
 import i18next from "i18next";
 import type { Dashboard, Mission, Play } from "./api";
@@ -111,11 +112,14 @@ function MissionCard({ m, sent, roomId, action, hidden }: {
 
 export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "event" | "album" | "results" | "profile";
 
-function PrivateRecipient({recipient}: {recipient: NonNullable<Dashboard["recipient"]>}) {
+function PrivateRecipient({recipient, compact}: {
+  recipient: NonNullable<Dashboard["recipient"]>; compact: boolean;
+}) {
   const [revealed, setRevealed] = useState(false);
   const detailsId = useId();
-  return <section className="panel text-center">
+  return <section className={compact ? "panel text-center recipient-compact" : "panel text-center"}>
     <div className="flex items-center justify-center gap-2">
+      {compact && !revealed && <span className="text-xl" aria-hidden="true">🎁</span>}
       <h2>{t("active")}</h2>
       <button type="button" className="recipient-toggle" aria-expanded={revealed} aria-controls={detailsId}
         aria-label={t(revealed ? "hideRecipient" : "showRecipient")}
@@ -131,7 +135,7 @@ function PrivateRecipient({recipient}: {recipient: NonNullable<Dashboard["recipi
         </svg>
       </button>
     </div>
-    {!revealed && <div>
+    {!revealed && !compact && <div>
       <span className="block text-3xl" aria-hidden="true">🎁</span>
       <p className="mt-1">{t("recipientHidden")}</p>
     </div>}
@@ -157,22 +161,14 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   </>;
 
   const {day} = play;
-  const incoming = play.received[0];
   const outgoing = play.sent[0];
   const rate = outgoing?.status === "submitted" && !play.hidden_photos.includes(outgoing.id);
   const match = recipient
-    ? <PrivateRecipient key={`${roomId}:${roomRefresh}:${view}`} recipient={recipient} />
+    ? <PrivateRecipient key={`${roomId}:${roomRefresh}:${view}`} recipient={recipient} compact={view === "dashboard"} />
     : <p>{t("suspended")}</p>;
 
   if (view === "dashboard") {
     const today = day || settings.days;
-    const tasks: [View, string][] = [];
-    if (incoming?.status === "offered") tasks.push(["missions", "reviewMission"]);
-    if (incoming?.status === "accepted") tasks.push(["missions", "upload"]);
-    if (rate) tasks.push(["assigned", "rate"]);
-    if (play.next_attempt) tasks.push(["assigned", "newMission"]);
-    if (day && recipient && !play.sent_note) tasks.push(["sent", "writeNote"]);
-    if (play.cases?.length) tasks.push(["event", "review"]);
     return <>
       <section className="match">
         <strong>{day ? t("day") + " " + day + " / " + settings.days : t("ended")}</strong>
@@ -181,16 +177,8 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
         {day > 0 && <small className="mt-2">{t("until")} {new Date(play.cutoff).toLocaleString(i18next.language,
           {timeZone: settings.timezone, dateStyle: "medium", timeStyle: "short"})} · {settings.timezone}</small>}
       </section>
-      {play.finale && <div className="grid gap-2">
-        <button className="primary" onClick={() => go(play.finale?.voting ? "event" : "results")}>
-          {play.finale.voting ? "✉ " + t("voting") : "🏆 " + t("results")} →
-        </button>
-        {play.finale.album_open && <button onClick={() => go("album")}>{t("album")} →</button>}
-      </div>}
-      {play.warnings.map((reason, i) => <p className="panel text-orange-900" key={i}>
-        {t("warning")} · {t(reason)}
-      </p>)}
       {match}
+      <DailyTasks play={play} hasRecipient={Boolean(recipient)} go={go} />
       <section className="grid gap-2">
         <h2>{t("day")} {today} · {t("activity")}</h2>
         <div className="grid grid-cols-2 gap-2">
@@ -208,11 +196,16 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
           </button>
         </div>
       </section>
-      {tasks.length > 0 && <section className="grid gap-2">
-        <h2>{t("yourTurn")}</h2>
-        {tasks.map(([target, label]) => <button key={label} className="flex justify-between"
-          onClick={() => go(target)}>{t(label)} <span aria-hidden="true">→</span></button>)}
-      </section>}
+      {play.finale && <div className="grid gap-2">
+        <button className="primary" onClick={() => go(play.finale?.voting ? "event" : "results")}>
+          {play.finale.voting ? "✉ " + t("voting") : "🏆 " + t("results")} →
+        </button>
+        {play.finale.album_open && <button onClick={() => go("album")}>{t("album")} →</button>}
+      </div>}
+      {play.warnings.map((reason, i) => <p className="panel text-orange-900" key={i}>
+        {t("warning")} · {t(reason)}
+      </p>)}
+      {!!play.cases?.length && <button onClick={() => go("event")}>{t("review")} →</button>}
     </>;
   }
 

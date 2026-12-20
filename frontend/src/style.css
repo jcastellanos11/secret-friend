@@ -341,3 +341,24 @@ header .notification-heading button { background: #e7f2ec; }
 .notification-item[data-unread="true"] { background: #fff4df; }
 header .notification-link { flex: 1; display: flex; gap: .45rem; text-align: left; font-weight: 400; }
 .notification-link span { min-width: 0; }
+
+.recipient-compact { padding: .3rem .7rem; gap: .35rem; }
+.recipient-compact .recipient-reveal { padding-bottom: .45rem; }
+.daily-tasks { display: grid; gap: .4rem; }
+.daily-tasks-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .2rem .6rem; }
+.daily-task {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .55rem .65rem;
+  text-align: left;
+  background: #f0f1f2;
+  color: #49545f;
+}
+.daily-task[data-state="pending"] { background: #fff4d6; color: #805a16; }
+.daily-task[data-state="done"] { background: #e5f3e9; color: #23633d; }
+.daily-task-icon { width: 1.1rem; text-align: center; flex: none; }
+.daily-task-copy { flex: 1; min-width: 0; }
+.daily-task-copy small { color: inherit; }
+.daily-task-count { white-space: nowrap; }
+.game-shell .daily-task progress { display: block; margin-top: .3rem; height: .3rem; width: min(100%, 9rem); color: inherit; }
