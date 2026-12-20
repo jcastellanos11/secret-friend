@@ -163,7 +163,6 @@ def test_private_game(client, pool):
         assert view["state"] == "scheduled" and view["recipient"] is None
         assert all(set(p) == {"id", "nickname", "avatar", "role"} for p in view["members"])
     app.dependency_overrides[utc_now] = lambda: datetime(2030, 1, 1, 21, tzinfo=timezone.utc)
-    assert client.post("/api/wishlist", headers=host, json={"wishlist": ""}).status_code == 409
     seen = set()
     for i, key in enumerate(keys):
         view = me(client, key)
@@ -175,6 +174,32 @@ def test_private_game(client, pool):
         assert friend["wishlist"] == (f"wish{n}" if n else "new")
         seen.add(n)
     assert seen == set(range(4))
+
+    before = [me(client, key) for key in keys]
+    assert client.post("/api/nickname", headers=host, json={"nickname": " USER1 "}).status_code == 409
+    assert client.post("/api/nickname", headers=host,
+                       json={"nickname": "River", "username": "changed"}).status_code == 422
+    assert client.post("/api/nickname", headers=host, json={"nickname": " River "}).status_code == 204
+    assert client.post("/api/wishlist", headers=host, json={"wishlist": "A private wish"}).status_code == 204
+    for avatar in ("🐱", "🐶", "🐰", "🐨", "🦝", "🐧", "🦦", "🦄"):
+        assert client.post("/api/avatar", headers=host, json={"avatar": avatar}).status_code == 204
+
+    giver = next(key for key, view in zip(keys, before) if view["recipient"]["nickname"] == "User0")
+    for key, old_view in zip(keys, before):
+        view = me(client, key)
+        assert view["me"] == old_view["me"] and view["play"]["score"] == old_view["play"]["score"]
+        if key == giver:
+            assert view["recipient"] == {"nickname": "River", "avatar": "🦄", "wishlist": "A private wish"}
+        else:
+            assert view["recipient"] == old_view["recipient"]
+        if key != keys[0] and key != giver:
+            assert "A private wish" not in str(view)
+
+    account = client.get("/api/account", headers=host).json()
+    assert account["username"] == keys[0]["username"]
+    assert account["rooms"][0]["nickname"] == "River"
+    assert client.post("/api/wishlist", headers=host, json={"wishlist": ""}).status_code == 204
+    assert me(client, giver)["recipient"]["wishlist"] == ""
     with pool.connect() as db:
         rows = str(db.execute(sa.select(players)).all())
         assert all(k["session"] not in rows for k in keys)
@@ -326,6 +351,7 @@ def test_multiple_rooms_and_permissions(client):
     view = me(client, user)
     assert [m["id"] for m in view["members"] if m["avatar"] == "🐸"] == [view["me"]]
     assert client.post("/api/wishlist", headers=headers(forged), json={"wishlist": "x"}).status_code == 403
+    assert client.post("/api/nickname", headers=headers(forged), json={"nickname": "River"}).status_code == 403
     assert join(client, first, 3, user).status_code == 409
     result = join(client, second, 2, user)
     assert result.status_code == 201

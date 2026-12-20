@@ -62,7 +62,7 @@ Use independent random photo IDs for stable daily ordering. Apply the documented
 
 ## Game navigation refinement
 
-Keep the four game sections separate from the room profile. Show each participant their own sent notes and allow avatar changes within the selected room. Wishlist editing retains the existing start deadline.
+Keep the four game sections separate from the room profile. Show each participant their own sent notes and allow avatar changes within the selected room. The profile supports room display-name changes, 16 avatars and wishlist edits during play. Targeted room tests and the frontend production build passed.
 
 The mobile bottom bar and desktop navigation are implemented in EN/ES/TR. The isolated backend suite passed 31 tests with two PostgreSQL skips. All 12 frontend tests, the production build and 21 static room view and language checks passed. Browser layout and interaction checks remain manual.
 

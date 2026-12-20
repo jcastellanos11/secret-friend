@@ -256,3 +256,36 @@ summary { cursor: pointer; font-weight: 600; }
 .photo-dialog { width: min(94vw, 58rem); }
 .photo-dialog img { width: 100%; }
 .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); }
+
+.recipient-toggle {
+  display: inline-grid;
+  place-items: center;
+  padding: .55rem;
+  min-width: 2.75rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .recipient-reveal { animation: recipient-fade .22s ease-out; }
+  @keyframes recipient-fade { from { opacity: 0; } to { opacity: 1; } }
+}
+
+dl .event-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-bottom: .5rem; }
+.event-dates > div { display: block; background: #fffaf0; border-radius: .75rem; padding: .5rem .65rem; }
+.event-dates dd { text-align: left; }
+.event-players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+.event-players li { justify-content: flex-start; text-align: center; padding: .65rem .4rem; }
+.event-players li button { max-width: 100%; white-space: normal; }
+@media (min-width: 36rem) {
+  .event-players { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 50rem) {
+  .event-players { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.scoring-groups { display: grid; gap: .55rem; margin-top: .65rem; }
+.score-guide { border-radius: .8rem; padding: .65rem .8rem; }
+.score-guide h3 { font-weight: 750; }
+.score-guide dl { background: transparent; padding: .25rem 0 0; }
+.score-guide dl div { align-items: baseline; gap: .5rem; }
+.score-guide dd { white-space: nowrap; }
+.score-guide-positive { background: #e5f3e9; color: #23633d; }
+.score-guide-negative { background: #fce8e6; color: #a53434; }
+.score-guide-neutral { background: #f0f1f2; color: #49545f; }

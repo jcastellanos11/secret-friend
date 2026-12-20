@@ -34,6 +34,7 @@ function App() {
   const [preview, setPreview] = useState<Preview>();
   const [roomId, setRoomId] = useState("");
   const [view, setView] = useState<View>("dashboard");
+  const [roomRefresh, setRoomRefresh] = useState(0);
   const [data, setData] = useState<Dashboard>();
   const [backup, setBackup] = useState("");
   const [busy, setBusy] = useState(true);
@@ -72,6 +73,7 @@ function App() {
   }
 
   async function openRoom(id: string) {
+    setRoomRefresh(value => value + 1);
     const room = await request<Dashboard>("me", undefined, restoreSession(), id);
     if (page !== "room" || id !== roomId) setView(room.play ? "dashboard" : "event");
     setData(room);
@@ -171,7 +173,7 @@ function App() {
     void run(async () => {
       if (path !== "me") await request(path, body, restoreSession(), roomId);
       await openRoom(roomId);
-      if (path === "wishlist" || path === "avatar") setMessage("updated");
+      if (path === "wishlist" || path === "avatar" || path === "nickname") setMessage("updated");
       if (path === "vote") setMessage("voteSaved");
       if (path === "meeting") setMessage("photoAdded");
       if (path === "reports") setMessage("reported");
@@ -260,7 +262,7 @@ function App() {
           <button className="plain" onClick={() => navigate("rotate")}>{t("rotate")}</button>
         </> : <button onClick={back}>{t("refresh")}</button>}
       </> : page === "room" && data ? <>
-        <Room roomId={roomId} key={roomId} data={data} action={action} view={view} go={go}
+        <Room roomId={roomId} key={roomId} roomRefresh={roomRefresh} data={data} action={action} view={view} go={go}
           username={account!.username} rotate={() => navigate("rotate")} logout={logout} back={back} />
       </> : page === "backup" ? <>
         <h1>{t("backup")}</h1>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import i18next from "i18next";
 import type { Dashboard, Mission, Play } from "./api";
 import { SurpriseJar } from "./SurpriseJar";
@@ -111,8 +111,38 @@ function MissionCard({ m, sent, roomId, action, hidden }: {
 
 export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "event" | "album" | "results" | "profile";
 
-export function Game({ data, action, roomId, view, go }: {
-  data: Dashboard; action: Action; roomId: string; view: View; go: (view: View) => void;
+function PrivateRecipient({recipient}: {recipient: NonNullable<Dashboard["recipient"]>}) {
+  const [revealed, setRevealed] = useState(false);
+  const detailsId = useId();
+  return <section className="panel text-center">
+    <div className="flex items-center justify-center gap-2">
+      <h2>{t("active")}</h2>
+      <button type="button" className="recipient-toggle" aria-expanded={revealed} aria-controls={detailsId}
+        aria-label={t(revealed ? "hideRecipient" : "showRecipient")}
+        onClick={() => setRevealed(current => !current)}>
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          {revealed ? <>
+            <path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A11 11 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.6M6.2 6.2A18 18 0 0 0 2 12s4 7 10 7a10 10 0 0 0 4.8-1.3" />
+          </> : <>
+            <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z" />
+            <circle cx="12" cy="12" r="3" />
+          </>}
+        </svg>
+      </button>
+    </div>
+    {!revealed && <span className="text-3xl" aria-hidden="true">🎁</span>}
+    <div id={detailsId} hidden={!revealed}>
+      {revealed && <div className="recipient-reveal">
+        <h3 className="text-lg font-bold"><span className="block text-3xl mb-1">{recipient.avatar}</span>{recipient.nickname}</h3>
+        {recipient.wishlist && <p className="mt-2 whitespace-pre-wrap">{recipient.wishlist}</p>}
+      </div>}
+    </div>
+  </section>;
+}
+
+export function Game({ data, action, roomId, roomRefresh, view, go }: {
+  data: Dashboard; action: Action; roomId: string; roomRefresh: number; view: View; go: (view: View) => void;
 }) {
   const {play, settings, recipient} = data;
   if (!play) return <>
@@ -159,7 +189,7 @@ export function Game({ data, action, roomId, view, go }: {
       {play.warnings.map((reason, i) => <p className="panel text-orange-900" key={i}>
         {t("warning")} · {t(reason)}
       </p>)}
-      {match}
+      {recipient ? <PrivateRecipient key={roomRefresh} recipient={recipient} /> : <p>{t("suspended")}</p>}
       <section className="grid gap-2">
         <h2>{t("day")} {today} · {t("activity")}</h2>
         <div className="grid grid-cols-2 gap-2">

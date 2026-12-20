@@ -44,8 +44,13 @@ class Settings(Input):
         return self
 
 
+class DisplayName(Input):
+    nickname: Nickname
+
+
 class Avatar(Input):
-    avatar: Literal["🦊", "🐼", "🐸", "🐙", "🦉", "🐯", "🐳", "🐝"]
+    avatar: Literal["🦊", "🐼", "🐸", "🐙", "🦉", "🐯", "🐳", "🐝",
+                     "🐱", "🐶", "🐰", "🐨", "🦝", "🐧", "🦦", "🦄"]
 
 
 class Profile(Avatar):
@@ -148,6 +153,9 @@ Sweet = Literal[
     "coffee", "beer", "wine", "bubbleTea", "tea", "soda", "juice", "milk",
     "pizza", "burger", "fries", "croissant", "taco", "popcorn", "strawberry", "orange",
     "cigarette", "sunflower", "teddy", "letter", "clover", "heart", "star", "gift",
+    "middleFinger", "thumbsUp", "thumbsDown", "victoryHand", "loveYou", "rockOn",
+    "okHand", "clapping", "heartHands", "pinchedFingers", "fistBump", "callMe",
+    "raisedHands", "foldedHands", "fingerHeart",
 ]
 MissionId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 Prompt = dict[str, str]

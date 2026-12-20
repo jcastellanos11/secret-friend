@@ -170,6 +170,18 @@ def accept(identity=Depends(room_session), now: datetime = Depends(utc_now), poo
         db.execute(players.update().where(players.c.id == me.id).values(role="moderator"))
 
 
+@router.post("/nickname", status_code=204)
+def nickname(body: s.DisplayName, identity=Depends(room_session), pool: Engine = Depends(engine)):
+    with pool.begin() as db:
+        room, me = authenticate(db, identity)
+        name = normalize(body.nickname)
+        if db.scalar(select(players.c.id).where(
+                players.c.room_id == room.id, players.c.name_key == name, players.c.id != me.id)):
+            raise HTTPException(409, "taken")
+        db.execute(players.update().where(players.c.id == me.id).values(
+            nickname=body.nickname, name_key=name))
+
+
 @router.post("/avatar", status_code=204)
 def avatar(body: s.Avatar, identity=Depends(room_session), pool: Engine = Depends(engine)):
     with pool.begin() as db:
@@ -178,12 +190,9 @@ def avatar(body: s.Avatar, identity=Depends(room_session), pool: Engine = Depend
 
 
 @router.post("/wishlist", status_code=204)
-def wishlist(body: s.Wishlist, identity=Depends(room_session), now: datetime = Depends(utc_now),
-             pool: Engine = Depends(engine)):
+def wishlist(body: s.Wishlist, identity=Depends(room_session), pool: Engine = Depends(engine)):
     with pool.begin() as db:
-        room, me = authenticate(db, identity)
-        if started(room, now):
-            raise HTTPException(409, "closed")
+        _, me = authenticate(db, identity)
         db.execute(players.update().where(players.c.id == me.id).values(wishlist=body.wishlist))
 
 

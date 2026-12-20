@@ -1,3 +1,4 @@
+import { ScoringGuide } from "./ScoringGuide";
 import { FinalePanel } from "./Finale";
 import { Gallery, Safety, type Action } from "./Safety";
 import { Game, type View } from "./Game";
@@ -6,7 +7,7 @@ import i18next from "i18next";
 import type { Dashboard, Settings } from "./api";
 
 const t = (key: string) => i18next.t(key);
-const avatars = ["🦊", "🐼", "🐸", "🐙", "🦉", "🐯", "🐳", "🐝"];
+const avatars = ["🦊", "🐼", "🐸", "🐙", "🦉", "🐯", "🐳", "🐝", "🐱", "🐶", "🐰", "🐨", "🦝", "🐧", "🦦", "🦄"];
 
 export function LinkField({ label, url }: {label: string; url: string}) {
   const [feedback, setFeedback] = useState("copy");
@@ -93,15 +94,25 @@ export function Configuration() {
   </>;
 }
 
-export function Summary({ settings: s }: { settings: Settings }) {
+export function Summary({ settings: s, event = false }: { settings: Settings; event?: boolean }) {
+  // The server provides a room-local calendar date. Use UTC only for date arithmetic and display.
+  const start = new Date(s.start_date + "T00:00:00Z");
+  const final = new Date(start);
+  final.setUTCDate(final.getUTCDate() + s.days - 1);
+  const format = new Intl.DateTimeFormat(i18next.language, {dateStyle: "medium", timeZone: "UTC"});
   const rows = [
-    ["start", s.start_date + " · 00:00"], ["timezone", s.timezone],
-    ["days", s.days], ["capacity", s.capacity],
+    ...(!event ? ([["start", s.start_date + " · 00:00"], ["capacity", s.capacity]] as const) : []),
+    ["timezone", s.timezone], ["days", s.days],
     ["vote", s.vote_time.slice(0, 5)], ["reveal", s.reveal_time.slice(0, 5)],
-    ["teasing", t(s.teasing ? "enabled" : "off")],
+    ...(!event ? ([["teasing", t(s.teasing ? "enabled" : "off")]] as const) : []),
     ["gifts", s.currency ? `${s.minimum} – ${s.maximum} ${s.currency}` : t("off")],
   ] as const;
-  return <dl>{rows.map(([key, value]) =>
+  return <dl>
+    {event && <div className="event-dates">
+      <div><dt>{t("start")}</dt><dd>{format.format(start)}</dd></div>
+      <div><dt>{t("finalDate")}</dt><dd>{format.format(final)}</dd></div>
+    </div>}
+    {rows.map(([key, value]) =>
     <div key={key}><dt>{t(key)}</dt><dd>{value}</dd></div>
   )}</dl>;
 }
@@ -127,8 +138,8 @@ const tabs = [
   ["event", "event", "M3 5h18v16H3ZM3 10h18M8 3v4m8-4v4M8 15h2m4 0h2"],
 ] as const;
 
-export function Room({ roomId, data, action, username, view, go, rotate, logout, back }: {
-  roomId: string; username: string; data: Dashboard; action: Action;
+export function Room({ roomId, roomRefresh, data, action, username, view, go, rotate, logout, back }: {
+  roomId: string; roomRefresh: number; username: string; data: Dashboard; action: Action;
   view: View; go: (view: View) => void; rotate: () => void; logout: () => void; back: () => void;
 }) {
   const { members, state, settings, play } = data;
@@ -157,6 +168,15 @@ export function Room({ roomId, data, action, username, view, go, rotate, logout,
         <h2>{self.avatar} {self.nickname}</h2>
         <p>@{username}{self.role !== "player" && " · " + t(self.role)}</p>
       </div>
+      <form key={"name:" + self.nickname} onSubmit={e => {
+        e.preventDefault();
+        action("nickname", {nickname: new FormData(e.currentTarget).get("nickname")});
+      }}>
+        <label>{t("displayName")}
+          <input name="nickname" required maxLength={32} autoComplete="nickname" defaultValue={self.nickname} />
+        </label>
+        <button>{t("saveName")}</button>
+      </form>
       <form onSubmit={e => {
         e.preventDefault();
         action("avatar", {avatar: new FormData(e.currentTarget).get("avatar")});
@@ -164,17 +184,21 @@ export function Room({ roomId, data, action, username, view, go, rotate, logout,
         <AvatarPicker current={self.avatar} />
         <button>{t("saveAvatar")}</button>
       </form>
-      {play ? <section className="panel">
-        <strong>{t("wishlist")}</strong>
-        <p className="whitespace-pre-wrap">{data.wishlist || t("none")}</p>
-        <small>{t("wishLocked")}</small>
-      </section> : <form onSubmit={e => {
+      <form key={"wishes:" + data.wishlist} onSubmit={e => {
         e.preventDefault();
         action("wishlist", {wishlist: new FormData(e.currentTarget).get("wishlist")});
       }}>
         <Wishes text={data.wishlist} />
-        <button>{t("save")}</button>
-      </form>}
+        <div className="flex flex-wrap gap-2">
+          <button>{t("save")}</button>
+          <button type="button" className="plain" onClick={e => {
+            if (!data.wishlist) e.currentTarget.form?.reset();
+            action("wishlist", {wishlist: ""});
+          }}>
+            {t("clearWishlist")}
+          </button>
+        </div>
+      </form>
       <h2>{t("accountSettings")}</h2>
       <button onClick={rotate}>{t("rotate")}</button>
       <button className="plain" onClick={logout}>{t("exit")}</button>
@@ -185,7 +209,7 @@ export function Room({ roomId, data, action, username, view, go, rotate, logout,
       {view === "album" && play && <Gallery play={play} roomId={roomId} action={action}
         nickname={self.nickname} album timezone={settings.timezone} />}
     </> : view !== "event" ? <>
-      <Game key={play?.day} data={data} view={view} go={go} roomId={roomId} action={action} />
+      <Game key={play?.day} roomRefresh={roomRefresh} data={data} view={view} go={go} roomId={roomId} action={action} />
       {view === "dashboard" && play && <Gallery play={play} roomId={roomId} action={action}
         nickname={self.nickname} album={false} timezone={settings.timezone} />}
     </> : <>
@@ -193,22 +217,20 @@ export function Room({ roomId, data, action, username, view, go, rotate, logout,
         {play?.finale?.voting && <FinalePanel finale={play.finale} data={data} action={action} roomId={roomId} />}
         {play && <Safety play={play} roomId={roomId} action={action} />}
         {state === "scheduled" && <p>{t("locked")}</p>}
-        <Summary settings={settings} />
+        <Summary settings={settings} event />
         {data.invite && <>
           <strong>{t("roomCode")} · {data.invite}</strong>
           <LinkField label="link" url={location.origin + "/#invite=" + data.invite} />
         </>}
-        <h2>{t("players")} · {members.length}/{settings.capacity}</h2>
-        <ul>{members.map(p => <li key={p.id}>
-          <span className="text-2xl">{p.avatar}</span>
-          <div className="flex-1 min-w-0">
-            <strong>{p.nickname}</strong>{p.id === self.id && " · " + t("you")}
-            {p.role !== "player" && <small>{t(p.role)}</small>}
-          </div>
-          <div className="flex max-w-1/2 flex-col gap-2">
+        <h2>{t("players")} · {members.length}</h2>
+        <ul className="event-players" role="list">{members.map(p => <li key={p.id} className="panel">
+          <span className="text-3xl" aria-hidden="true">{p.avatar}</span>
+          <strong>{p.nickname}</strong>
+          {(p.id === self.id || p.role !== "player") && <small>
+            {[p.id === self.id && t("you"), p.role !== "player" && t(p.role)].filter(Boolean).join(" · ")}
+          </small>}
           {lobby && self.role === "host" && p.role === "player" &&
             <button onClick={() => action("nominate", {player_id: p.id})}>{t("nominate")}</button>}
-          </div>
         </li>)}</ul>
         {lobby && self.role === "nominee" && <button className="primary" onClick={() => action("accept")}>{t("accept")}</button>}
         {lobby && self.role === "host" && <>
@@ -217,6 +239,7 @@ export function Room({ roomId, data, action, username, view, go, rotate, logout,
             if (confirm(t("confirm"))) action("draw");
           }}>{t("draw")}</button>
         </>}
+        <ScoringGuide days={settings.days} />
       </>
     }
   </>;
