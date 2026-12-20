@@ -33,7 +33,8 @@ def published(room, me, now):
     reviews = select(second_reviews.c.mission_id).where(second_reviews.c.room_id == room.id)
     hidden_reviews = reviews.where((second_reviews.c.status == "pending") | (second_reviews.c.reviewer == me.id))
     # Delay attributed publication while a photo can still be sent for blind review.
-    reviewable = ((missions.c.status == "rated") & (missions.c.rated_at > now - REVIEW_WINDOW)
+    reviewable = ((missions.c.status == "rated") & missions.c.rated_at.is_not(None)
+                  & (missions.c.rated_at > now - REVIEW_WINDOW)
                   & missions.c.id.not_in(reviews) & ~assignments.c.suspended)
     if now >= scoring.cutoff(room, room.days):
         reviewable = false()
@@ -98,6 +99,15 @@ def image(data):
     if not data:
         raise HTTPException(404, "not_found")
     return Response(data, media_type="image/jpeg", headers={"X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/gallery")
+def gallery_items(identity=Depends(room_session), pool: Engine = Depends(engine),
+                  now: datetime = Depends(utc_now)) -> list[s.GalleryPhoto]:
+    with pool.begin() as db:
+        room, me = authenticate(db, identity)
+        scoring.advance(db, room, now)
+        return [s.GalleryPhoto.model_validate(row) for row in gallery(db, room, me, now)]
 
 
 @router.get("/gallery/{pid}", response_class=Response)

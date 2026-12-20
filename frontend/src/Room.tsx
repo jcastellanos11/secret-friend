@@ -1,3 +1,4 @@
+import { ConfirmButton } from "./Confirmation";
 import { LoadingButton } from "./Spinner";
 import { Confetti } from "./Confetti";
 import { ScoringGuide } from "./ScoringGuide";
@@ -238,9 +239,8 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
         {lobby && self.role === "nominee" && <LoadingButton actionKey="accept" className="primary" onClick={() => action("accept")}>{t("accept")}</LoadingButton>}
         {lobby && self.role === "host" && <>
           {!ready && <small>{t("not_ready")}</small>}
-          <LoadingButton actionKey="draw" disabled={!ready} className="primary" onClick={() => {
-            if (confirm(t("confirm"))) action("draw");
-          }}>{t("draw")}</LoadingButton>
+          <ConfirmButton disabled={!ready} className="primary" label={t("draw")}
+            consequence={t("confirmGameStart")} execute={() => action("draw")} />
         </>}
         <ScoringGuide days={settings.days} />
       </>

@@ -1,4 +1,4 @@
-import { LoadingButton } from "./Spinner";
+import { useConfirmation } from "./Confirmation";
 import { Confetti } from "./Confetti";
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog } from "./Dialog";
@@ -70,6 +70,7 @@ export function FinalePanel({finale, data, action, roomId}: {
 }) {
   const {members, me, settings} = data;
   const {ballot, standings} = finale;
+  const voteConfirmation = useConfirmation();
   const [chosen, choose] = useState<{id: keyof typeof awards; row: Standing}>();
   const [details, setDetails] = useState<Standing>();
   const [celebrate, setCelebrate] = useState(false);
@@ -86,10 +87,15 @@ export function FinalePanel({finale, data, action, roomId}: {
   }, [revealed, roomId, me]);
   const candidates = members.filter(p => p.id !== me).map(p =>
     <option key={p.id} value={p.id}>{p.avatar} {p.nickname}</option>);
-  if (finale.voting) return <form className="panel" onSubmit={e => {
+  if (finale.voting) return <><form className="panel" onSubmit={e => {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
-    action("vote", {guess: fields.get("guess") || null, favorite: fields.get("favorite") || null});
+    const choices = {guess: fields.get("guess") || null, favorite: fields.get("favorite") || null};
+    voteConfirmation.ask({
+      label: t(ballot ? "editVote" : "saveVote"),
+      consequence: t("confirmFinalGuess"),
+      execute: () => action("vote", choices),
+    });
   }}>
     <h2>✉ {t("voting")}</h2>
     <p>{t("privateVotes")}</p>
@@ -104,8 +110,8 @@ export function FinalePanel({finale, data, action, roomId}: {
         <option value="">{t("abstain")}</option>{candidates}
       </select>
     </label>
-    <LoadingButton actionKey="vote" className="primary">{t(ballot ? "editVote" : "saveVote")}</LoadingButton>
-  </form>;
+    <button aria-haspopup="dialog" className="primary">{t(ballot ? "editVote" : "saveVote")}</button>
+  </form>{voteConfirmation.dialog}</>;
 
   if (!standings) return null;
   const name = (id: string | null) => {

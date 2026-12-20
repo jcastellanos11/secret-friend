@@ -418,3 +418,9 @@ main > .loading-slow {
 .compensation-tab, .compensation-section { background: #fff4d6; color: #805a16; }
 .card .compensation-tab[aria-pressed="true"] { background: #805a16; color: white; }
 .compensation-section article { background: white; }
+
+.action-confirmation { border-top-color: #d6a54d; }
+.action-confirmation.confirm-danger { border-top-color: #a53434; }
+.confirmation-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .55rem; margin: 1rem 0 .25rem; }
+.confirmation-accept { background: #805a16; color: #fff; }
+.confirm-danger .confirmation-accept { background: #a53434; }

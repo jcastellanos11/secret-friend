@@ -1,9 +1,10 @@
+import { ConfirmButton, useConfirmation } from "./Confirmation";
 import { LoadingButton, LoadingStatus, PendingAction, useSlowRequest } from "./Spinner";
 import { Dialog } from "./Dialog";
 import { useContext, useEffect, useState } from "react";
 import { localTime } from "./Finale";
 import i18next from "i18next";
-import { apiUrl, restoreSession, type Play } from "./api";
+import { apiUrl, request, restoreSession, type Play } from "./api";
 
 const t = (key: string) => i18next.t(key);
 export type Action = (path: string, body?: object, indicator?: string) => void | Promise<void>;
@@ -54,20 +55,26 @@ export function Photo({ id, roomId, auto, enlarge, source = "evidence" }: {sourc
   return url && <img className="max-h-96 rounded-xl object-contain" src={url} alt={t("photo")} />;
 }
 
-export function Report({kind, target, action, withinDialog = false}: {
-  kind: "note" | "mission" | "photo"; target: string; action: Action; withinDialog?: boolean;
+export function Report({kind, target, action}: {
+  kind: "note" | "mission" | "photo"; target: string; action: Action;
 }) {
   const indicator = `reports:${kind}:${target}`;
-  const pending = useContext(PendingAction) === indicator;
-  const slow = useSlowRequest(withinDialog && pending);
+  const {ask, dialog} = useConfirmation();
   return <details className="text-sm text-orange-900">
     <summary>{t("report")}</summary>
-    <form className="panel" onSubmit={async e => {
+    <form className="panel" onSubmit={e => {
       e.preventDefault();
       const details = e.currentTarget.closest("details");
       const reason = new FormData(e.currentTarget).get("reason");
-      await action("reports", {kind, ref: target, reason}, indicator);
-      details?.removeAttribute("open");
+      ask({
+        label: t("sendReport"),
+        consequence: t(kind === "mission" ? "confirmMissionReport" :
+          kind === "photo" ? "confirmPhotoReport" : "confirmNoteReport"),
+        execute: async () => {
+          await action("reports", {kind, ref: target, reason}, indicator);
+          details?.removeAttribute("open");
+        },
+      });
     }}>
       <small>{t("reportHelp")}</small>
       {kind === "mission" && <small>{t("safeCancel")}</small>}
@@ -75,11 +82,9 @@ export function Report({kind, target, action, withinDialog = false}: {
         <select name="reason">{["otherRisk", "unsafe", "sexual", "abuse", "privacyRisk"].map(key =>
           <option value={key} key={key}>{t(key)}</option>)}</select>
       </label>
-      <LoadingButton actionKey={indicator}>{t("sendReport")}</LoadingButton>
-      {withinDialog && pending && <span role="status" className={slow ? undefined : "sr-only"}>
-        {t(slow ? "loadingSlow" : "loading")}
-      </span>}
+      <button aria-haspopup="dialog">{t("sendReport")}</button>
     </form>
+    {dialog}
   </details>;
 }
 
@@ -94,13 +99,13 @@ export function Safety({play, roomId, action}: {play: Play; roomId: string; acti
           <blockquote>{content.custom ?? content[i18next.language] ?? content.en}</blockquote>}
         <small>{t("reviewHelp")}</small>
         <div className="grid gap-2 sm:grid-cols-2">
-          {["dismiss", "remove", "warn", "expel"].map(choice => <LoadingButton key={choice} actionKey={`resolve:${id}:${choice}`}
-            className={choice === "expel" ? "text-orange-900" : ""}
-            onClick={() => {
-              if (confirm(choice === "expel" ? t("expelConfirm") : t(choice) + "?")) {
-                action("resolve", {id, action: choice, confirmed: choice === "expel"}, `resolve:${id}:${choice}`);
-              }
-            }}>{t(choice)}</LoadingButton>)}
+          {(["dismiss", "remove", "warn", "expel"] as const).map(choice => <ConfirmButton key={choice}
+            label={t(choice)} tone={choice === "expel" || choice === "remove" ? "danger" : "warning"}
+            consequence={t({
+              dismiss: "confirmReportDismiss", remove: "confirmModerationRemove",
+              warn: "confirmModerationWarn", expel: "confirmParticipantExpel",
+            }[choice])}
+            execute={() => action("resolve", {id, action: choice, confirmed: choice === "expel"}, `resolve:${id}:${choice}`)} />)}
         </div>
       </article>)}
     </details>}
@@ -111,7 +116,37 @@ export function Gallery({play, roomId, nickname, action, album, timezone}: {
   play: Play; roomId: string; nickname: string; action: Action; album: boolean; timezone: string;
 }) {
   const {finale} = play;
-  const gallery = album ? play.gallery : play.gallery.filter(photo => photo.day !== null);
+  const busy = useContext(PendingAction);
+  const [snapshot, setSnapshot] = useState<{roomId: string; base: Play["gallery"]; photos: Play["gallery"]}>();
+  const base = play.gallery;
+  const expired = finale?.album_open === false;
+  useEffect(() => {
+    if (busy || expired) return;
+    let disposed = false;
+    let pending = false;
+    const refresh = async () => {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        const photos = await request<Play["gallery"]>("gallery", undefined, restoreSession(), roomId);
+        if (!disposed) setSnapshot({roomId, base, photos});
+      } catch {
+        // Retain the current gallery if a background refresh fails.
+      } finally {
+        pending = false;
+      }
+    };
+    const timer = window.setInterval(() => void refresh(), 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [roomId, base, busy, expired]);
+
+  const photos = snapshot?.roomId === roomId && snapshot.base === base ? snapshot.photos : base;
+  const gallery = album ? photos : photos.filter(photo => photo.day !== null);
   const days = [...new Set(gallery.map(photo => photo.day))];
   const [day, setDay] = useState<number | null>();
   const latest = [...days].reverse().find(d => d !== null);
@@ -148,9 +183,8 @@ export function Gallery({play, roomId, nickname, action, album, timezone}: {
           <figcaption className="font-semibold">{p.avatar} {p.nickname}</figcaption>
           <Photo source="gallery" id={p.id} roomId={roomId} auto enlarge />
           {p.nickname !== nickname ? <Report kind="photo" target={p.id} action={action} /> :
-            p.day === null && <LoadingButton actionKey={"withdraw:" + p.id} onClick={() => {
-              if (confirm(t("deleteMeeting"))) action("withdraw", {id: p.id}, "withdraw:" + p.id);
-            }}>{t("withdraw")}</LoadingButton>}
+            p.day === null && <ConfirmButton label={t("withdraw")} consequence={t("confirmMeetingDelete")} tone="danger"
+              execute={() => action("withdraw", {id: p.id}, "withdraw:" + p.id)} />}
         </figure>)}
         </div>
       </section>}

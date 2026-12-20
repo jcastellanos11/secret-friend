@@ -1,3 +1,4 @@
+import { ConfirmButton } from "./Confirmation";
 import { LoadingButton } from "./Spinner";
 import { ScoreHistory } from "./ScoreHistory";
 import { DailyTasks } from "./DailyTasks";
@@ -105,9 +106,8 @@ function CompensationMissions({play, roomId, action}: {play: Play; roomId: strin
     </form>}
     {mission.has_photo && <>
       <Photo source="compensation-evidence" id={mission.id} roomId={roomId} auto={false} enlarge />
-      <LoadingButton actionKey={"withdraw:" + mission.id} onClick={() => {
-        if (confirm(t("withdrawConfirm"))) action("withdraw", {id: mission.id}, "withdraw:" + mission.id);
-      }}>{t("withdraw")}</LoadingButton>
+      <ConfirmButton label={t("withdraw")} consequence={t("confirmEvidenceDelete")} tone="danger"
+        execute={() => action("withdraw", {id: mission.id}, "withdraw:" + mission.id)} />
     </>}
   </article>);
 
@@ -181,8 +181,10 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review }: {
       <LoadingButton actionKey={"evidence/" + id} className="primary">{t("upload")}</LoadingButton>
     </form>}
     {!sent && (status === "offered" || status === "accepted") && <>
-      <LoadingButton actionKey={`decision:${id}:reject`} onClick={() => { if (confirm(t("declineConfirm"))) respond("reject"); }}>{t("decline")}</LoadingButton>
-      <LoadingButton actionKey={`decision:${id}:protect`} className="plain" onClick={() => respond("protect")}>{t("protect")}</LoadingButton>
+      <ConfirmButton label={t("decline")} consequence={t("confirmMissionReject")} tone="danger"
+        execute={() => respond("reject")} />
+      <ConfirmButton className="plain" label={t("protect")} consequence={t("confirmMissionCancel")}
+        execute={() => respond("protect")} />
     </>}
     {!sent && ["offered", "accepted", "protected"].includes(status) &&
       <Report kind="mission" target={id} action={action} />}
@@ -190,9 +192,8 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review }: {
     {!hidden && (status === "submitted" || m.rating !== null) && <>
       <Photo id={id} roomId={roomId} auto={sent && status === "submitted"} />
       {sent ? <Report kind="photo" target={id} action={action} /> :
-        <LoadingButton actionKey={"withdraw:" + id} className="plain" onClick={() => {
-          if (confirm(t("withdrawConfirm"))) action("withdraw", {id}, "withdraw:" + id);
-        }}>{t("withdraw")}</LoadingButton>}
+        <ConfirmButton className="plain" label={t("withdraw")} consequence={t("confirmEvidenceDelete")} tone="danger"
+          execute={() => action("withdraw", {id}, "withdraw:" + id)} />}
     </>}
     {!hidden && sent && status === "submitted" && <fieldset>
       <legend>{t("rate")}</legend>
