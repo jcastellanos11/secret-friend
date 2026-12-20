@@ -296,3 +296,25 @@ dl .event-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)
 .score-guide-positive { background: #e5f3e9; color: #23633d; }
 .score-guide-negative { background: #fce8e6; color: #a53434; }
 .score-guide-neutral { background: #f0f1f2; color: #49545f; }
+
+.jar-heading { position: relative; padding-inline: 3.25rem; min-height: 2.4rem; }
+.jar-share-button {
+  position: absolute;
+  inset: -.35rem .5rem auto auto;
+  display: grid;
+  place-items: center;
+  padding: .55rem;
+  min-width: 2.75rem;
+}
+.share-jar-layout { display: grid; gap: 1rem; align-items: start; }
+.share-jar-preview { display: grid; place-items: center; overflow: hidden; border-radius: .85rem; }
+.share-jar-preview canvas { width: auto; height: auto; max-width: 100%; max-height: min(42dvh, 28rem); }
+.share-jar select { display: block; width: 100%; padding: .6rem; border-radius: .75rem; background: #e7f2ec; }
+.share-option { display: flex; gap: .5rem; align-items: center; }
+.share-option input { flex: none; }
+.share-gifts { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.65rem, 1fr)); gap: .25rem; }
+.share-gifts input:not(:checked) + span { opacity: .5; text-decoration: line-through; }
+@media (min-width: 45rem) {
+  .share-jar-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .share-jar-preview canvas { max-height: 64dvh; }
+}

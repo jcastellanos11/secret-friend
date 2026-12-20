@@ -1,3 +1,5 @@
+import { ShareJar } from "./ShareJar";
+import { jarHeight, jarImage, jarSlots, jarWidth } from "./jarArtwork";
 import { useEffect, useRef, useState } from "react";
 import i18next from "i18next";
 import type { DailyNote } from "./api";
@@ -5,13 +7,6 @@ import { gifts } from "./gifts";
 import { Report, type Action } from "./Safety";
 
 const t = (key: string) => i18next.t(key);
-// Percentage centers in the original artwork, leaving the tag clear.
-const slots = [
-  [49, 83], [36, 83], [62, 83],
-  [43, 71], [56, 71], [30, 71], [69, 71],
-  [42, 59], [55, 59], [68, 59], [29, 59],
-  [42, 47], [30, 47], [54, 47],
-];
 const icon = (note: DailyNote) => gifts[note.sweet ?? "letter"];
 
 function Letter({note, close, action}: {note: DailyNote; close: () => void; action: Action}) {
@@ -33,8 +28,8 @@ function Letter({note, close, action}: {note: DailyNote; close: () => void; acti
   </dialog>;
 }
 
-export function SurpriseJar({notes, roomId, memberId, action}: {
-  notes: DailyNote[]; roomId: string; memberId: string; action: Action;
+export function SurpriseJar({notes, roomId, memberId, profile, action}: {
+  notes: DailyNote[]; roomId: string; memberId: string; profile?: {nickname: string; avatar: string}; action: Action;
 }) {
   const countByDay = new Map<number, number>();
   const ordered = [...notes].sort((a, b) => a.day - b.day).map(note => {
@@ -53,6 +48,7 @@ export function SurpriseJar({notes, roomId, memberId, action}: {
     } catch { /* Storage may be disabled. */ }
     return read;
   });
+  const [customizing, setCustomizing] = useState(false);
   const [selected, setSelected] = useState<string>();
   const letter = ordered.find(n => n.key === selected);
   function open(key: string) {
@@ -63,15 +59,24 @@ export function SurpriseJar({notes, roomId, memberId, action}: {
   const status = (key: string) => t(opened.has(key) ? "opened" : "unopened");
   return <>
     <section className="jar-panel text-center">
-      <h2>{t("jar")}</h2>
+      <div className="jar-heading">
+        <h2>{t("jar")}</h2>
+        {profile && <button className="jar-share-button" type="button" aria-label={t("shareJar")}
+          title={t("shareJar")} aria-haspopup="dialog" onClick={() => setCustomizing(true)}>
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 16V3m-4 4 4-4 4 4M6 11H4v10h16V11h-2" />
+          </svg>
+        </button>}
+      </div>
       <small>{ordered.length ? t("jarHelp") : t("noNotes")}</small>
       <div className="jar-frame">
         <div className="jar">
-          <img src="/assets/jar/empty-jar.png" alt="" width="1261" height="1247" />
-          {ordered.slice(0, slots.length).map((note, i) => <button key={note.key} className="jar-gift"
+          <img src={jarImage} alt="" width={jarWidth} height={jarHeight} />
+          {ordered.slice(0, jarSlots.length).map((note, i) => <button key={note.key} className="jar-gift"
             data-new={!opened.has(note.key)} aria-haspopup="dialog"
             aria-label={`${t("day")} ${note.day}, ${t(note.sweet ?? "letter")}, ${status(note.key)}`}
-            style={{left: slots[i][0] + "%", top: slots[i][1] + "%"}}
+            style={{left: jarSlots[i][0] + "%", top: jarSlots[i][1] + "%"}}
             onClick={() => open(note.key)}><span>{icon(note)}</span></button>)}
         </div>
       </div>
@@ -87,6 +92,9 @@ export function SurpriseJar({notes, roomId, memberId, action}: {
         </button>
       </li>)}</ol>
     </details>}
+    {customizing && profile && <ShareJar profile={profile}
+      items={ordered.map(({key, sweet}) => ({id: key, gift: sweet ?? "letter"}))}
+      close={() => setCustomizing(false)} />}
     {letter && <Letter note={letter} close={() => setSelected(undefined)} action={action} />}
   </>;
 }

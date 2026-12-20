@@ -232,7 +232,8 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
 
   if (notes) {
     if (!sent) return <>{tabs}
-      <SurpriseJar notes={play.received_notes} roomId={roomId} memberId={data.me} action={action} />
+      <SurpriseJar notes={play.received_notes} roomId={roomId} memberId={data.me}
+        profile={data.members.find(member => member.id === data.me)} action={action} />
     </>;
     const list = play.sent_notes;
     return <>
