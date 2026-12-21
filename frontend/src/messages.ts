@@ -93,6 +93,8 @@ const labels: Record<string, [string, string, string]> = {
   gallery: ["Daily gallery", "Galería diaria", "Günlük galeri"],
   galleryHelp: ["Photos appear after the day they were submitted closes.", "Las fotos aparecen cuando termina el día en que se enviaron.", "Fotoğraflar gönderildikleri oyun günü sona erince görünür."],
   galleryTab: ["Gallery", "Galería", "Galeri"],
+  galleryMoments: ["Little Big Moments", "Pequeños grandes momentos", "Küçük ama büyük anlar"],
+  exploreGallery: ["Explore gallery", "Explorar la galería", "Galeriyi keşfet"],
   photoCarousel: ["Photo carousel", "Carrusel de fotos", "Fotoğraf karuseli"],
   previousPhoto: ["Previous photo", "Foto anterior", "Önceki fotoğraf"],
   nextPhoto: ["Next photo", "Foto siguiente", "Sonraki fotoğraf"],

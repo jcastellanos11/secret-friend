@@ -138,10 +138,10 @@ function AvatarPicker({current = avatars[0]}) {
 
 const tabs = [
   ["dashboard", "dashboard", "M3 10 12 3l9 7v11h-7v-7h-4v7H3Z"],
+  ["gallery", "galleryTab", "M3 4h18v16H3ZM3 16l5-5 4 4 3-3 6 6M15 8h.01"],
   ["notes", "notesTab", "M3 5h18v14H3ZM3 6l9 7 9-7"],
   ["missions", "missions", "M8 4H4v17h16V4h-4M8 2h8v5H8Zm0 12 3 3 5-6"],
   ["event", "event", "M3 5h18v16H3ZM3 10h18M8 3v4m8-4v4M8 15h2m4 0h2"],
-  ["gallery", "galleryTab", "M3 4h18v16H3ZM3 16l5-5 4 4 3-3 6 6M15 8h.01"],
 ] as const;
 
 export function Room({ roomId, roomRefresh, data, action, username, view, go, rotate, logout, back }: {

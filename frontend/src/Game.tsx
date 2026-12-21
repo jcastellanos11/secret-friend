@@ -301,6 +301,17 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
         members={data.members} me={data.me} revision={roomRefresh} close={() => setShowHistory(false)} />}
       {match}
       <DailyTasks play={play} hasRecipient={Boolean(recipient)} go={go} />
+      <button type="button" className="gallery-shortcut" onClick={() => go("gallery")}>
+        <span className="gallery-shortcut-copy">
+          <strong>{t("galleryMoments")}</strong>
+          <span className="gallery-shortcut-cta">{t("exploreGallery")} <span aria-hidden="true">→</span></span>
+        </span>
+        <span className="gallery-shortcut-art" aria-hidden="true">
+          <span className="gallery-polaroid"><span>🌻</span></span>
+          <span className="gallery-polaroid"><span>🦊</span></span>
+          <span className="gallery-polaroid"><span>🎂</span></span>
+        </span>
+      </button>
       <section className="grid gap-2">
         <h2>{t("day")} {today} · {t("activity")}</h2>
         <div className="grid grid-cols-2 gap-2">
