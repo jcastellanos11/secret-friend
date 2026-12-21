@@ -285,6 +285,58 @@ def test_simultaneous_ratings(client, pair):
     assert view["score"] == view["received"][0]["rating"] in (4, 5)
 
 
+@pytest.mark.skipif(not POSTGRES, reason="requires PostgreSQL row locks")
+def test_gallery_and_notifications_do_not_wait_for_write_locks(client, pair, pool):
+    from app.tables import accounts, rooms
+
+    giver, recipient, _ = pair
+    mid = offer(client, giver)
+    submit(client, recipient, mid)
+    at(2, 21)
+    pid = play(client, giver)["gallery"][0]["id"]
+    paths = ("/api/gallery", "/api/gallery/feed", f"/api/gallery/{pid}", f"/api/evidence/{mid}", "/api/notifications")
+
+    def read_all():
+        return [client.get(path, headers=headers(giver)).status_code for path in paths]
+
+    with ThreadPoolExecutor(max_workers=1) as workers, pool.begin() as db:
+        db.execute(select(rooms.c.id).where(rooms.c.id == giver["room_id"]).with_for_update()).one()
+        db.execute(select(accounts.c.id).where(accounts.c.username == giver["username"]).with_for_update()).one()
+        assert workers.submit(read_all).result(timeout=5) == [200] * len(paths)
+
+
+@pytest.mark.skipif(not POSTGRES, reason="requires PostgreSQL row locks")
+def test_concurrent_rollover_issues_compensation_and_scores_once(client, pair, pool):
+    from app.tables import compensation_batches, compensation_missions, notifications
+
+    giver, recipient, host = pair
+    activate_compensation(pool, at(1))
+    at(2)
+    mid = offer(client, giver)
+    submit(client, recipient, mid)
+    now = at(2, 21)
+    barrier = Barrier(3)
+
+    def refresh(key):
+        barrier.wait(timeout=5)
+        assert play(client, key)["day"] == 2
+
+    def settle():
+        barrier.wait(timeout=5)
+        run(pool, now)
+
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        for future in (workers.submit(refresh, giver), workers.submit(refresh, host), workers.submit(settle)):
+            future.result(timeout=10)
+    with pool.connect() as db:
+        assert db.scalars(select(settlements.c.day)).all() == [1]
+        assert db.scalars(select(compensation_batches.c.source_day)).all() == [1]
+        assert len(db.execute(select(compensation_missions)).all()) == 11
+        assert len(db.scalars(select(notifications.c.id).where(notifications.c.kind == "compensation_available")).all()) == 4
+        assert db.scalars(select(score_events.c.amount).where(score_events.c.event == f"rate:{mid}")).all() == [3]
+        assert sorted(db.scalars(select(score_events.c.amount).where(score_events.c.event == "missed_assignment"))) == [-3] * 3
+
+
 def test_gallery_release_privacy_and_removal(client, pair, pool):
     from app.tables import evidence
     giver, receiver, host = pair

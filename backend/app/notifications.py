@@ -9,7 +9,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from .auth import engine, owner, session
+from .auth import engine, owner, read_snapshot, session
 from .clock import utc_now
 from .schemas import MissionId
 from .tables import assignments, notifications, players, rooms
@@ -22,11 +22,17 @@ Kind = Literal["note_received", "mission_assigned", "mission_completed", "missio
 
 
 def notify(db, room_id, player_id, kind: Kind, event_key, now):
+    notify_players(db, room_id, (player_id,), kind, event_key, now)
+
+
+def notify_players(db, room_id, player_ids, kind: Kind, event_key, now):
+    rows = [dict(id=uuid4().hex, room_id=room_id, player_id=player_id, kind=kind,
+                 event_key=event_key, created_at=now) for player_id in player_ids]
+    if not rows:
+        return
     insert = sqlite_insert if db.dialect.name == "sqlite" else postgres_insert
-    db.execute(insert(notifications).values(
-        id=uuid4().hex, room_id=room_id, player_id=player_id, kind=kind,
-        event_key=event_key, created_at=now,
-    ).on_conflict_do_nothing(index_elements=["room_id", "player_id", "kind", "event_key"]))
+    db.execute(insert(notifications).values(rows).on_conflict_do_nothing(
+        index_elements=["room_id", "player_id", "kind", "event_key"]))
 
 
 def notify_recipient(db, room_id, giver, kind: Kind, event_key, now):
@@ -64,8 +70,8 @@ def memberships(account_id):
 
 @router.get("/notifications")
 def inbox(identity=Depends(session), pool: Engine = Depends(engine)) -> Inbox:
-    with pool.begin() as db:
-        account = owner(db, identity)
+    with read_snapshot(pool) as db:
+        account = owner(db, identity, lock=False)
         mine = notifications.c.player_id.in_(memberships(account.id))
         unread = db.scalar(select(func.count()).select_from(notifications).where(
             mine, notifications.c.read_at.is_(None)))

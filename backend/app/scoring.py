@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 
 from .awards import standings
 from . import compensation
-from .notifications import notify
+from .notifications import notify, notify_players
 from .second_reviews import settle_reviews
 from .tables import (assignments, compensation_missions, evidence, finals, gallery_comments, gallery_reactions,
                      meeting_photos, missions, players, reports, score_events, settlements, votes)
@@ -30,9 +30,12 @@ def cutoff(room, day):
     return local.astimezone(timezone.utc)
 
 
+def score_row(room, player, day, event, amount, now):
+    return dict(room_id=room.id, player_id=player, day=day, event=event, amount=amount, created_at=now)
+
+
 def score(db, room, player, day, event, amount, now):
-    db.execute(score_events.insert().values(
-        room_id=room.id, player_id=player, day=day, event=event, amount=amount, created_at=now))
+    db.execute(score_events.insert().values(score_row(room, player, day, event, amount, now)))
 
 
 def total(db, room, player):
@@ -91,13 +94,15 @@ def auto_rate(db, room, m, recipient, now, penalize=False):
 def settle_missions(db, room, now):
     pending = db.execute(select(missions, assignments.c.recipient).join(assignments).where(
         missions.c.room_id == room.id, missions.c.status.in_(PENDING), ~assignments.c.suspended))
-    blocked = set(db.scalars(select(reports.c.ref).where(
-        reports.c.room_id == room.id, reports.c.kind == "photo", reports.c.action.is_(None))))
+    blocked = None
     for mission in pending:
         deadline = mission_deadline(room, mission)
         if now < deadline:
             continue
         if mission.status == "submitted":
+            if blocked is None:
+                blocked = set(db.scalars(select(reports.c.ref).where(
+                    reports.c.room_id == room.id, reports.c.kind == "photo", reports.c.action.is_(None))))
             auto_rate(db, room, mission, mission.recipient, deadline,
                       penalize=mission.id not in blocked and deadline == natural_deadline(mission))
         else:
@@ -109,6 +114,8 @@ def settle_day(db, room, day, now, governed):
     pairs = db.execute(select(assignments).where(assignments.c.room_id == room.id)).all()
     attempts = db.execute(select(missions.c.giver, missions.c.status).where(
         missions.c.room_id == room.id, missions.c.day == day)).all()
+    assigned = {m.giver for m in attempts}
+    valid = {m.giver for m in attempts if m.status != "protected"}
     blocked_givers = set(db.scalars(select(missions.c.giver).where(
         missions.c.room_id == room.id, missions.c.day < day,
         or_(missions.c.status.in_(PENDING), missions.c.resolved_at >= cutoff(room, day)))))
@@ -125,15 +132,16 @@ def settle_day(db, room, day, now, governed):
             blocked_givers.update(db.scalars(select(missions.c.giver).where(
                 missions.c.room_id == room.id, missions.c.giver.in_(reserved_givers), missions.c.day < day,
                 or_(missions.c.status.in_(PENDING), missions.c.resolved_at >= checkpoint))))
+    events = []
     for pair in pairs:
-        if pair.suspended:
+        if pair.suspended or pair.giver in valid:
             continue
-        sent = [m for m in attempts if m.giver == pair.giver]
-        if not any(m.status != "protected" for m in sent):
-            if not governed:
-                score(db, room, pair.recipient, day, "no_mission", NO_MISSION, now)
-            if not sent and pair.giver not in blocked_givers:
-                score(db, room, pair.giver, day, "missed_assignment", MISSED_ASSIGNMENT, now)
+        if not governed:
+            events.append(score_row(room, pair.recipient, day, "no_mission", NO_MISSION, now))
+        if pair.giver not in assigned and pair.giver not in blocked_givers:
+            events.append(score_row(room, pair.giver, day, "missed_assignment", MISSED_ASSIGNMENT, now))
+    if events:
+        db.execute(score_events.insert().values(events))
     if governed and day < room.days:
         compensation.generate(db, room, day, day + 1, cutoff(room, day))
     db.execute(settlements.insert().values(room_id=room.id, day=day, settled_at=now))
@@ -146,6 +154,9 @@ def advance(db, room, now):
     settle_missions(db, room, now)
     settle_reviews(db, room, now)
     last = db.scalar(select(func.max(settlements.c.day)).where(settlements.c.room_id == room.id)) or 0
+    if last < room.days and now < cutoff(room, last + 1) and now < compensation.final_checkpoint(room):
+        compensation.settle(db, room, now)
+        return last + 1
     activates = compensation.activation(db)
     if last < room.days and day_start(room, room.days) >= activates and now >= compensation.final_checkpoint(room):
         compensation.generate(db, room, room.days, room.days, compensation.final_checkpoint(room))
@@ -213,5 +224,4 @@ def finalize(db, room, now):
     ).group_by(score_events.c.player_id)).all())
     results = standings(db, room, scores, relationships, pairs, ballots, solvers, MAX_COMPLETED)
     db.execute(finals.insert().values(room_id=room.id, standings=results, settled_at=now))
-    for player in active:
-        notify(db, room.id, player, "final_reveal", "final", now)
+    notify_players(db, room.id, active, "final_reveal", "final", now)

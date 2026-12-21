@@ -5,10 +5,10 @@ import re
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import Engine, case, func, select
+from sqlalchemy import Engine, case, func, select, tuple_
 
 from . import compensation, schemas as s, scoring
-from .auth import authenticate, engine, room_session
+from .auth import authenticate, authenticate_read, engine, read_snapshot, room_session
 from .clock import utc_now
 from .second_reviews import settle_reviews
 from .tables import compensation_missions as compensation_items
@@ -88,29 +88,34 @@ def gallery(db, room, now):
     return photos
 
 
-def gallery_source(db, room, now, pid):
+def gallery_source(db, room, now, pid, *, with_bytes=False):
     if now >= scoring.expires(room):
         return None
     day = closed_day(room, now)
     if day:
-        if mid := db.scalar(published(room, day).where(evidence.c.photo_id == pid)):
-            return evidence.c.jpeg, evidence.c.mission_id == mid
+        column = evidence.c.jpeg if with_bytes else evidence.c.mission_id
+        if result := db.scalar(published(room, day).where(evidence.c.photo_id == pid).with_only_columns(column)):
+            return result
         if item := compensation_gallery_target(db, room, day, pid):
-            return compensation_items.c.jpeg, compensation_items.c.id == item.id
-    if db.scalar(meetings(room).with_only_columns(meeting_photos.c.id).where(meeting_photos.c.id == pid)):
-        return meeting_photos.c.jpeg, meeting_photos.c.id == pid
-    return None
+            if not with_bytes:
+                return item.id
+            return db.scalar(select(compensation_items.c.jpeg).where(compensation_items.c.id == item.id))
+    column = meeting_photos.c.jpeg if with_bytes else meeting_photos.c.id
+    return db.scalar(meetings(room).with_only_columns(column).where(meeting_photos.c.id == pid))
 
 
-def queue(db, room, me):
+def queue(db, room, me, report_id=None):
     if me.role not in ("host", "moderator"):
         return []
-    host = db.scalar(select(players.c.id).where(
+    host = me.id if me.role == "host" else db.scalar(select(players.c.id).where(
         players.c.room_id == room.id, players.c.role == "host", players.c.expelled_at.is_(None)))
-    pending = db.execute(select(reports).where(
+    query = select(reports).where(
         reports.c.room_id == room.id, reports.c.action.is_(None),
         (reports.c.kind != "comment") | reports.c.ref.in_(select(gallery_comments.c.id).where(
-            gallery_comments.c.room_id == room.id))).order_by(reports.c.created_at))
+            gallery_comments.c.room_id == room.id))).order_by(reports.c.created_at)
+    if report_id is not None:
+        query = query.where(reports.c.id == report_id)
+    pending = db.execute(query)
     return [case for case in pending
             if me.id not in (case.reporter, case.subject)
             and (me.id == host or not host or host in (case.reporter, case.subject))]
@@ -119,22 +124,35 @@ def queue(db, room, me):
 def review(db, room, me):
     if me.role not in ("host", "moderator"):
         return None
+    cases = queue(db, room, me)
+    if not cases:
+        return []
     names = db.scalars(select(players.c.nickname).where(players.c.room_id == room.id))
     redact = re.compile("|".join(map(re.escape, sorted(names, key=len, reverse=True))), re.I)
+    contents = {}
+    mission_refs = [case.ref for case in cases if case.kind == "mission"]
+    if mission_refs:
+        contents.update({("mission", ref): prompt for ref, prompt in db.execute(select(missions.c.id, missions.c.prompt)
+            .where(missions.c.room_id == room.id, missions.c.id.in_(mission_refs)))})
+    comment_refs = [case.ref for case in cases if case.kind == "comment"]
+    if comment_refs:
+        contents.update({("comment", ref): {"custom": body} for ref, body in db.execute(
+            select(gallery_comments.c.id, gallery_comments.c.body)
+            .where(gallery_comments.c.room_id == room.id, gallery_comments.c.id.in_(comment_refs)))})
+    note_refs = {(case.subject, int(case.ref)) for case in cases if case.kind == "note"}
+    note_bodies = {}
+    if note_refs:
+        note_bodies = {(giver, day): {"custom": body} for giver, day, body in db.execute(
+            select(notes.c.giver, notes.c.day, notes.c.body).where(notes.c.room_id == room.id,
+                tuple_(notes.c.giver, notes.c.day).in_(note_refs)))}
     result = []
-    for case in queue(db, room, me):
-        content = {}
-        if case.kind == "mission":
-            content = db.scalar(select(missions.c.prompt).where(
-                missions.c.room_id == room.id, missions.c.id == case.ref))
-        elif case.kind == "note":
-            content = {"custom": db.scalar(select(notes.c.body).where(
-                notes.c.room_id == room.id, notes.c.giver == case.subject, notes.c.day == int(case.ref)))}
-        elif case.kind == "comment":
-            content = {"custom": db.scalar(select(gallery_comments.c.body).where(
-                gallery_comments.c.room_id == room.id, gallery_comments.c.id == case.ref))}
+    for case in cases:
+        if case.kind == "note":
+            content = note_bodies.get((case.subject, int(case.ref)), {})
+        else:
+            content = contents.get((case.kind, case.ref), {})
         result.append(s.Case(id=case.id, kind=case.kind, reason=case.reason,
-                             content={k: redact.sub("•••", v) for k, v in content.items()}))
+                             content={key: redact.sub("•••", value) for key, value in content.items()}))
     return result
 
 
@@ -147,35 +165,37 @@ def image(data):
 @router.get("/gallery")
 def gallery_items(identity=Depends(room_session), pool: Engine = Depends(engine),
                   now: datetime = Depends(utc_now)) -> list[s.GalleryPhoto]:
-    with pool.begin() as db:
-        room, _ = authenticate(db, identity)
+    with read_snapshot(pool) as db:
+        room, _ = authenticate_read(db, identity)
         return [s.GalleryPhoto.model_validate(row) for row in gallery(db, room, now)]
 
 
 @router.get("/gallery/{pid}", response_class=Response)
 def gallery_photo(pid: s.MissionId, identity=Depends(room_session), pool: Engine = Depends(engine),
                   now: datetime = Depends(utc_now)):
-    with pool.begin() as db:
-        room, _ = authenticate(db, identity)
-        source = gallery_source(db, room, now, pid)
-        data = db.scalar(select(source[0]).where(source[1])) if source else None
+    with read_snapshot(pool) as db:
+        room, _ = authenticate_read(db, identity)
+        data = gallery_source(db, room, now, pid, with_bytes=True)
     return image(data)
 
 
 @router.get("/reports/{rid}", response_class=Response)
 def review_photo(rid: s.MissionId, identity=Depends(room_session), pool: Engine = Depends(engine),
                  now: datetime = Depends(utc_now)):
-    with pool.begin() as db:
-        room, me = authenticate(db, identity)
-        scoring.advance(db, room, now)
-        mid = next((c.ref for c in queue(db, room, me) if c.id == rid and c.kind == "photo"), None)
-        data = db.scalar(select(evidence.c.jpeg).where(evidence.c.mission_id == mid))
-        if not data and mid:
-            data = db.scalar(select(compensation_items.c.jpeg).where(
-                compensation_items.c.room_id == room.id, compensation_items.c.id == mid))
-        if not data and mid:
-            data = db.scalar(select(meeting_photos.c.jpeg).where(
-                meeting_photos.c.room_id == room.id, meeting_photos.c.id == mid))
+    with read_snapshot(pool) as db:
+        room, me = authenticate_read(db, identity)
+        if now >= scoring.expires(room):
+            raise HTTPException(404, "not_found")
+        mid = next((case.ref for case in queue(db, room, me, rid) if case.kind == "photo"), None)
+        if mid is None:
+            raise HTTPException(404, "not_found")
+        data = db.scalar(select(func.coalesce(
+            select(evidence.c.jpeg).join(missions).where(missions.c.room_id == room.id,
+                                                       evidence.c.mission_id == mid).scalar_subquery(),
+            select(compensation_items.c.jpeg).where(compensation_items.c.room_id == room.id,
+                                                    compensation_items.c.id == mid).scalar_subquery(),
+            select(meeting_photos.c.jpeg).where(meeting_photos.c.room_id == room.id,
+                                               meeting_photos.c.id == mid).scalar_subquery())))
     return image(data)
 
 

@@ -124,14 +124,17 @@ def dashboard(identity=Depends(room_session), now: datetime = Depends(utc_now),
         state = "scheduled" if room.drawn_at else "lobby"
         recipient = play = None
         if room.drawn_at and started(room, now):
-            play = play_view(db, room, me, now)
+            links = db.execute(select(assignments.c.giver, assignments.c.recipient, assignments.c.suspended,
+                players.c.nickname, players.c.avatar, players.c.wishlist)
+                .join(players, (players.c.id == assignments.c.recipient) & (players.c.room_id == room.id))
+                .where(assignments.c.room_id == room.id,
+                       (assignments.c.giver == me.id) | (assignments.c.recipient == me.id))).all()
+            incoming = next((row for row in links if row.recipient == me.id), None)
+            outgoing = next((row for row in links if row.giver == me.id), None)
+            play = play_view(db, room, me, now, incoming, outgoing)
             state = "active" if play.day else "ended"
-            recipient = db.execute(
-                select(players.c.nickname, players.c.avatar, players.c.wishlist)
-                .join(assignments, assignments.c.recipient == players.c.id)
-                .where(assignments.c.room_id == room.id, assignments.c.giver == me.id,
-                       players.c.room_id == room.id, ~assignments.c.suspended)
-            ).mappings().first()
+            if outgoing and not outgoing.suspended:
+                recipient = dict(nickname=outgoing.nickname, avatar=outgoing.avatar, wishlist=outgoing.wishlist)
         return s.Dashboard(
             settings=settings(room), play=play, state=state, me=me.id, wishlist=me.wishlist,
             members=list(members.mappings()), recipient=recipient,

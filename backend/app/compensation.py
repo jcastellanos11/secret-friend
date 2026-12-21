@@ -6,7 +6,7 @@ from uuid import uuid4
 from sqlalchemy import func, select
 
 from .catalog import CATALOG
-from .notifications import notify
+from .notifications import notify, notify_players
 from .tables import (assignments, compensation_batches, compensation_config,
                      compensation_missions as items, missions, players, reports)
 
@@ -41,13 +41,17 @@ def generate(db, room, source_day, target_day, now):
     db.execute(compensation_batches.insert().values(room_id=room.id, source_day=source_day))
     random = SystemRandom()
     prompts = list(CATALOG.values())
+    offers, recipients = [], []
     for player, missing in shortfalls(db, room, source_day).items():
         chosen = random.sample(prompts, missing) if len(prompts) >= missing else random.choices(prompts, k=missing)
         for slot, prompt in enumerate(chosen, start=1):
-            db.execute(items.insert().values(id=uuid4().hex, room_id=room.id, source_day=source_day,
+            offers.append(dict(id=uuid4().hex, room_id=room.id, source_day=source_day,
                 player_id=player, slot=slot, day=target_day, prompt=prompt, status="offered"))
         if missing:
-            notify(db, room.id, player, "compensation_available", str(source_day), now)
+            recipients.append(player)
+    if offers:
+        db.execute(items.insert().values(offers))
+        notify_players(db, room.id, recipients, "compensation_available", str(source_day), now)
 
 
 def permits_ordinary_offer(db, room, giver, day, ordinary_attempts):
@@ -89,7 +93,8 @@ def settle(db, room, now):
         items.c.room_id == room.id, items.c.status.in_(["offered", "submitted"]))).all()
     if not rows:
         return
-    blocked = set(db.scalars(pending_reports(room.id)))
+    blocked = (set(db.scalars(pending_reports(room.id)))
+               if any(item.status == "submitted" and now >= utc(item.review_deadline) for item in rows) else set())
     final_cutoff = cutoff(room, room.days)
     active = set(db.scalars(select(players.c.id).where(
         players.c.room_id == room.id, players.c.expelled_at.is_(None))))

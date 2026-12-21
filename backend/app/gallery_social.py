@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import Engine, case, func, select
 
 from . import schemas as s
-from .auth import authenticate, engine, room_session
+from .auth import authenticate, authenticate_read, engine, read_snapshot, room_session
 from .clock import utc_now
 from .moderation import gallery, gallery_source
 from .tables import gallery_comments as comments, gallery_reactions as reactions, players, reports
@@ -42,8 +42,8 @@ def interactions(db, room_id, viewer_id, photo_ids):
 @router.get("/feed")
 def feed(identity=Depends(room_session), pool: Engine = Depends(engine),
          now: datetime = Depends(utc_now)) -> list[s.GalleryEntry]:
-    with pool.begin() as db:
-        room, me = authenticate(db, identity)
+    with read_snapshot(pool) as db:
+        room, me = authenticate_read(db, identity)
         photos = gallery(db, room, now)
         social = interactions(db, room.id, me.id, [photo["id"] for photo in photos])
         return [s.GalleryEntry(**photo, **social[photo["id"]].model_dump()) for photo in photos]

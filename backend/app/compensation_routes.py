@@ -5,11 +5,11 @@ from time import monotonic
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, or_, select
 from starlette.concurrency import run_in_threadpool
 
 from . import compensation, schemas as s, scoring
-from .auth import authenticate, engine, room_session
+from .auth import authenticate_read, engine, read_snapshot, room_session
 from .clock import utc_now
 from .game import turn
 from .moderation import image
@@ -82,15 +82,15 @@ def replace_photo(item_id: s.MissionId, jpeg: bytes = Depends(read_replacement),
 @router.get("/compensation-evidence/{photo_id}")
 def photo(photo_id: s.MissionId, identity=Depends(room_session), now: datetime = Depends(utc_now),
           pool: Engine = Depends(engine)):
-    with pool.begin() as db:
-        room, me = authenticate(db, identity)
-        scoring.advance(db, room, now)
-        data = db.scalar(compensation.reviewer_item(room.id, me.id, now)
-                         .where(items.c.review_id == photo_id).with_only_columns(items.c.jpeg))
-        if data is None:
-            data = db.scalar(select(items.c.jpeg).where(
-                items.c.room_id == room.id, items.c.player_id == me.id, items.c.id == photo_id,
-                items.c.id.not_in(compensation.pending_reports(room.id))))
+    with read_snapshot(pool) as db:
+        room, me = authenticate_read(db, identity)
+        if now >= scoring.expires(room):
+            raise HTTPException(404, "not_found")
+        review = compensation.reviewer_item(room.id, me.id, now).where(items.c.review_id == photo_id)
+        mine = (items.c.player_id == me.id) & (items.c.id == photo_id)
+        data = db.scalar(select(items.c.jpeg).where(items.c.room_id == room.id,
+            items.c.id.not_in(compensation.pending_reports(room.id)),
+            or_(mine, items.c.id.in_(review.with_only_columns(items.c.id)))))
     return image(data)
 
 

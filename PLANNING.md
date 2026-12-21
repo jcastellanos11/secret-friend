@@ -106,6 +106,11 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 - [ ] Smoke test a complete room with four simulated users and injected dates; test real production access with separate disposable room. Verify image cleanup and no public buckets.
 - Acceptance: owner approves catalog; all critical tests pass; actual working URLs and setup instructions recorded; no production demo bypass. If deployment blocked, report exact blocker, do not claim release.
 
+## P6.1 — Backend performance
+
+- Read-only gallery, image and inbox requests use a consistent authorization snapshot without taking gameplay row locks. Dashboard reads reuse mission and note data, moderation loads report content in batches, and rollover inserts compensation, notifications and daily score events in batches.
+- The 20-player SQLite benchmark measured 32 → 21 SQL statements for a warm player dashboard, 43 → 24 for a host with eight pending reports, and 142 → 34 on the first request after rollover. PostgreSQL lock and concurrency verification remains pending because local socket access was blocked.
+
 ## Minimal implementation design (proposed)
 
 Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/auth, missions, scoring/settlement, moderation and results. No generic game engine.

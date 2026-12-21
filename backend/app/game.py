@@ -7,17 +7,17 @@ from time import monotonic
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, String, cast, select
 from starlette.concurrency import run_in_threadpool
 
 from . import compensation, schemas as s, scoring
-from .auth import authenticate, engine, room_session
+from .auth import authenticate, authenticate_read, engine, read_snapshot, room_session
 from .clock import utc_now
 from .catalog import CATALOG
 from .photos import read_image, revision
 from .notifications import notify, notify_recipient
 from .finale import final_view
-from .second_reviews import REVIEW_WINDOW, definitive_rating, review_rows, reviewable_missions
+from .second_reviews import REVIEW_WINDOW, definitive_rating, review_rows
 from .tables import accounts, assignments, evidence, missions, notes, players, reports, second_reviews
 from .tables import compensation_missions as compensation_items
 from .moderation import gallery, image, remove_photo_interactions, review, visible_photos
@@ -55,21 +55,26 @@ def suspended(db, room, giver):
         assignments.c.room_id == room.id, assignments.c.giver == giver))
 
 
-def note_history(db, room, giver):
-    hidden = select(reports.c.ref).where(
-        reports.c.room_id == room.id, reports.c.subject == giver, reports.c.kind == "note",
-        reports.c.action.is_distinct_from("dismiss"))
-    muted = {int(ref) for ref in db.scalars(hidden)}
-    rows = db.execute(select(notes.c.day, notes.c.body, notes.c.sweet).where(
-        notes.c.room_id == room.id, notes.c.giver == giver, notes.c.day.not_in(muted)
-    ).order_by(notes.c.day.desc()))
-    return list(rows.mappings())
+def notes_view(db, room, me, incoming, day):
+    hidden = select(reports.c.id).where(
+        reports.c.room_id == room.id, reports.c.subject == notes.c.giver, reports.c.kind == "note",
+        reports.c.ref == cast(notes.c.day, String), reports.c.action.is_distinct_from("dismiss")).exists()
+    rows = db.execute(select(notes.c.day, notes.c.body, notes.c.sweet, notes.c.giver, hidden.label("hidden"))
+        .where(notes.c.room_id == room.id, notes.c.giver.in_([me.id, incoming])).order_by(notes.c.day.desc()))
+    sent_note = False
+    sent, received = [], []
+    for row in rows:
+        if row.giver == me.id and row.day == day:
+            sent_note = True  # A hidden note still counts against the daily sending limit.
+        if not row.hidden:
+            (sent if row.giver == me.id else received).append(dict(day=row.day, body=row.body, sweet=row.sweet))
+    return dict(sent_note=sent_note, sent_notes=sent, received_notes=received)
 
 
-def second_review_view(db, room, me, inbox, day, now):
+def second_review_view(db, room, me, inbox, day, now, photos, incoming_suspended):
     received = {m.id: m for m in inbox}
     rows = db.execute(select(second_reviews.c.mission_id, second_reviews.c.status, second_reviews.c.rating, second_reviews.c.deadline)
-                      .where(second_reviews.c.mission_id.in_(received))).all()
+                      .where(second_reviews.c.mission_id.in_(received))).all() if received else []
     results = {r.mission_id: s.SecondReviewResult(
         status=r.status, rating=r.rating, definitive=definitive_rating(received[r.mission_id].rating, r.rating),
         deadline=scoring.utc(r.deadline) if r.status == "pending" else None)
@@ -77,10 +82,10 @@ def second_review_view(db, room, me, inbox, day, now):
     requests = {}
     pending = []
     if day:
-        available = set(db.scalars(reviewable_missions(room.id).where(missions.c.id.in_(received))))
         cutoff = scoring.cutoff(room, room.days)
         requests = {m.id: min(cutoff, scoring.utc(m.rated_at) + REVIEW_WINDOW) for m in inbox
-                    if m.id in available and m.id not in results and m.rated_at
+                    if not incoming_suspended and m.status == "rated" and m.id in photos
+                    and m.id not in results and m.rated_at
                     and now < scoring.utc(m.rated_at) + REVIEW_WINDOW}
         assigned = db.execute(review_rows(room.id).where(second_reviews.c.reviewer == me.id)
                              .order_by(second_reviews.c.deadline)).all()
@@ -119,34 +124,35 @@ def compensation_view(db, room, me, day, now):
                                                        prompt=r.prompt) for r in reviews])
 
 
-def play_view(db, room, me, now):
+def play_view(db, room, me, now, incoming_pair, outgoing_pair):
     day = scoring.advance(db, room, now)
-    incoming = db.scalar(select(assignments.c.giver).where(
-        assignments.c.room_id == room.id, assignments.c.recipient == me.id))
-    sent = mission_list(db, room, me.id)
+    incoming = incoming_pair.giver if incoming_pair else None
+    incoming_suspended = incoming_pair.suspended if incoming_pair else False
+    rows = db.execute(select(missions).where(missions.c.room_id == room.id,
+        missions.c.giver.in_([me.id, incoming])).order_by(missions.c.day, missions.c.attempt)).all()
+    sent = [m for m in rows if m.giver == me.id]
+    inbox = [m for m in rows if m.giver == incoming]
     today = [m for m in sent if m.day == day]
-    inbox = mission_list(db, room, incoming)
     submitted = {m.id for m in sent + inbox if m.submitted_at}
-    photos = dict(db.execute(visible_photos(room).where(evidence.c.mission_id.in_(submitted))
-                            .with_only_columns(evidence.c.mission_id, evidence.c.photo_id)).all())
+    photo_candidates = submitted | {m.id for m in inbox if m.status == "rated" and m.rated_at}
+    photos = dict(db.execute(visible_photos(room).where(evidence.c.mission_id.in_(photo_candidates))
+                            .with_only_columns(evidence.c.mission_id, evidence.c.photo_id)).all()) if photo_candidates else {}
     hidden = submitted - photos.keys()
-    available = bool(day) and not suspended(db, room, me.id) and scoring.can_offer(room, day, sent, today)
+    available = bool(day) and not (outgoing_pair and outgoing_pair.suspended) and scoring.can_offer(room, day, sent, today)
     available = available and compensation.permits_ordinary_offer(db, room, me.id, day, today)
     choices = options(sent) if available else {}
     return s.Play(
-        **second_review_view(db, room, me, inbox, day, now),
+        **second_review_view(db, room, me, inbox, day, now, photos, incoming_suspended),
         **compensation_view(db, room, me, day, now),
+        **notes_view(db, room, me, incoming, day),
         finale=final_view(db, room, me, now) if not day else None,
         gallery=gallery(db, room, now), cases=review(db, room, me), hidden_photos=sorted(hidden),
         warnings=list(db.scalars(select(reports.c.reason).where(
             reports.c.room_id == room.id, reports.c.subject == me.id, reports.c.action == "warn"))),
         day=day, cutoff=scoring.cutoff(room, day or room.days),
         score=scoring.total(db, room, me.id),
-        sent_note=bool(db.scalar(select(notes.c.day).where(
-            notes.c.room_id == room.id, notes.c.giver == me.id, notes.c.day == day))),
-        received_notes=note_history(db, room, incoming), sent_notes=note_history(db, room, me.id),
         sent=visible(room, sent, photos, now),
-        received=visible(room, inbox, photos, now, can_replace=bool(day) and not suspended(db, room, incoming)),
+        received=visible(room, inbox, photos, now, can_replace=bool(day) and not incoming_suspended),
         next_attempt=len(today) + 1 if available else None,
         choices=choices, suggestion=secrets.choice(list(choices)) if choices else None,
     )
@@ -314,10 +320,10 @@ def replace_photo(mid: s.MissionId, jpeg: bytes = Depends(read_replacement), ide
 
 @router.get("/evidence/{mid}", response_class=Response)
 def photo(mid: s.MissionId, now: datetime = Depends(utc_now), identity=Depends(room_session), pool: Engine = Depends(engine)):
-    with pool.begin() as db:
-        room, me = authenticate(db, identity)
-        m = private_mission(db, room, me, mid, "pair")
-        scoring.advance(db, room, now)
-        data = db.scalar(select(evidence.c.jpeg).where(
-            evidence.c.mission_id == m.id, evidence.c.mission_id.in_(visible_photos(room))))
+    with read_snapshot(pool) as db:
+        room, me = authenticate_read(db, identity)
+        if now >= scoring.expires(room):
+            raise HTTPException(404, "not_found")
+        data = db.scalar(visible_photos(room).join(assignments).with_only_columns(evidence.c.jpeg).where(
+            missions.c.id == mid, (missions.c.giver == me.id) | (assignments.c.recipient == me.id)))
     return image(data)

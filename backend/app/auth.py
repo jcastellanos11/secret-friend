@@ -1,7 +1,9 @@
+from contextlib import contextmanager
 from functools import lru_cache
 from hashlib import sha256
 import secrets
 import unicodedata
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -33,9 +35,9 @@ def session(auth: HTTPAuthorizationCredentials | None = Depends(bearer)):
     return digest(auth.credentials)
 
 
-def owner(db, identity):
-    account = db.execute(select(accounts).where(
-        accounts.c.session_hash == identity).with_for_update()).first()
+def owner(db, identity, *, lock=True):
+    query = select(accounts).where(accounts.c.session_hash == identity)
+    account = db.execute(query.with_for_update() if lock else query).first()
     if not account:
         raise HTTPException(401, "unauthorized")
     return account
@@ -149,3 +151,25 @@ def authenticate(db, identity):
     if not player:
         raise HTTPException(403, "forbidden")
     return room, player
+
+
+@contextmanager
+def read_snapshot(pool):
+    # Keep authorization and visibility in the same PostgreSQL snapshot, without blocking writers.
+    with pool.connect() as db:
+        if db.dialect.name == "postgresql":
+            db = db.execution_options(isolation_level="REPEATABLE READ", postgresql_readonly=True)
+        yield db
+
+
+def authenticate_read(db, identity):
+    token, room_id = identity
+    row = db.execute(select(rooms, players.c.id.label("viewer_id"), players.c.role.label("viewer_role"))
+        .select_from(accounts.outerjoin(rooms, rooms.c.id == room_id).outerjoin(players,
+            (players.c.room_id == rooms.c.id) & (players.c.account_id == accounts.c.id) & players.c.expelled_at.is_(None)))
+        .where(accounts.c.session_hash == token)).first()
+    if row is None:
+        raise HTTPException(401, "unauthorized")
+    if row.viewer_id is None:
+        raise HTTPException(403, "forbidden")
+    return row, SimpleNamespace(id=row.viewer_id, role=row.viewer_role)

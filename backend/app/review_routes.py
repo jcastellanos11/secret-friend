@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import Engine, select
 
 from . import schemas as s, scoring
-from .auth import authenticate, engine, room_session
+from .auth import authenticate_read, engine, read_snapshot, room_session
 from .clock import utc_now
 from .game import private_mission, turn
 from .moderation import image
@@ -48,11 +48,12 @@ def assigned_review(room, reviewer, review_id, now):
 @router.get("/second-reviews/{review_id}")
 def review_evidence(review_id: s.MissionId, identity=Depends(room_session),
                     now: datetime = Depends(utc_now), pool: Engine = Depends(engine)):
-    with pool.begin() as db:
-        room, me = authenticate(db, identity)
-        scoring.advance(db, room, now)
-        mission_id = db.scalar(assigned_review(room, me.id, review_id, now).with_only_columns(missions.c.id))
-        data = db.scalar(select(evidence.c.jpeg).where(evidence.c.mission_id == mission_id))
+    with read_snapshot(pool) as db:
+        room, me = authenticate_read(db, identity)
+        if now >= scoring.expires(room):
+            raise HTTPException(404, "not_found")
+        eligible = assigned_review(room, me.id, review_id, now).with_only_columns(missions.c.id)
+        data = db.scalar(select(evidence.c.jpeg).where(evidence.c.mission_id.in_(eligible)))
     return image(data)
 
 
