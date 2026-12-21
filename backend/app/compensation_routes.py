@@ -1,6 +1,7 @@
 """Upload evidence and evaluate system-assigned compensation missions."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from secrets import choice
+from time import monotonic
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -19,13 +20,26 @@ from .tables import compensation_missions as items
 router = APIRouter(prefix="/api")
 
 
-def submit_photo(item_id, pool, identity, now, jpeg=None):
+def submit_photo(item_id, pool, identity, now, jpeg=None, *, replacing=False):
+    started = monotonic()
     with turn(pool, identity, now) as (db, room, me, day):
-        item = db.execute(select(items.c.id, items.c.day, items.c.player_id).where(
+        status = "submitted" if replacing else "offered"
+        item = db.execute(select(items.c.id, items.c.day, items.c.player_id, items.c.review_deadline).where(
             items.c.id == item_id, items.c.room_id == room.id, items.c.player_id == me.id,
-            items.c.day == day, items.c.status == "offered")).first()
+            items.c.day == day, items.c.status == status)).first()
         if not item:
             raise HTTPException(404, "not_found")
+        if replacing:
+            deadline = min(scoring.cutoff(room, day), scoring.utc(item.review_deadline))
+            if now + timedelta(seconds=monotonic() - started) >= deadline:
+                raise HTTPException(409, "replacement_closed")
+            if not db.scalar(select(items.c.id).where(items.c.id == item.id, items.c.jpeg.is_not(None),
+                             items.c.id.not_in(compensation.pending_reports(room.id)))):
+                raise HTTPException(409, "mission_blocked")
+            if jpeg is not None:
+                # Rotate the review reference so an evaluation of the old photo cannot score the replacement.
+                db.execute(items.update().where(items.c.id == item.id).values(jpeg=jpeg, review_id=uuid4().hex))
+            return
         if jpeg is None:
             return
         reviewers = sorted(scoring.active_ids(db, room) - {me.id})
@@ -51,6 +65,18 @@ def upload(item_id: s.MissionId, jpeg: bytes = Depends(read_compensation_photo),
            identity=Depends(room_session), now: datetime = Depends(utc_now, use_cache=False),
            pool: Engine = Depends(engine)):
     submit_photo(item_id, pool, identity, now, jpeg)
+
+
+async def read_replacement(item_id: s.MissionId, request: Request, identity=Depends(room_session),
+                           now: datetime = Depends(utc_now), pool: Engine = Depends(engine)):
+    await run_in_threadpool(submit_photo, item_id, pool, identity, now, replacing=True)
+    return await read_image(request)
+
+
+@router.post("/compensation-evidence/{item_id}/replace", status_code=204)
+def replace_photo(item_id: s.MissionId, jpeg: bytes = Depends(read_replacement), identity=Depends(room_session),
+                  now: datetime = Depends(utc_now, use_cache=False), pool: Engine = Depends(engine)):
+    submit_photo(item_id, pool, identity, now, jpeg, replacing=True)
 
 
 @router.get("/compensation-evidence/{photo_id}")

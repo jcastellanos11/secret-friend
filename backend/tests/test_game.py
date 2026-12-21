@@ -42,6 +42,12 @@ def play(client, key):
     return me(client, key)["play"]
 
 
+def rate_photo(client, key, mission_id, rating):
+    view = play(client, key)
+    version = next((m["photo_revision"] for m in view["sent"] + view["received"] if m["id"] == mission_id), None)
+    return post(client, key, "rate", id=mission_id, rating=rating, photo_revision=version)
+
+
 def offer(client, giver, **choice):
     view = play(client, giver)
     response = post(client, giver, "missions", day=view["day"], attempt=view["next_attempt"],
@@ -54,9 +60,9 @@ def decision(client, key, mid, value):
     return post(client, key, "decision", id=mid, decision=value)
 
 
-def jpeg():
+def jpeg(color="black"):
     output = BytesIO()
-    Image.new("RGB", (1700, 25)).save(output, "JPEG", exif=b"Exif\x00\x00private")
+    Image.new("RGB", (1700, 25), color).save(output, "JPEG", exif=b"Exif\x00\x00private")
     return output.getvalue()
 
 
@@ -79,7 +85,7 @@ def test_anonymous_note_and_catalog(client, pair):
     selected = play(client, giver)["suggestion"]
     mid = offer(client, giver, catalog_id=selected)
     row = play(client, recipient)["received"][0]
-    assert set(row) == {"id", "prompt", "day", "status", "rating", "deadline"}
+    assert set(row) == {"id", "prompt", "day", "status", "rating", "deadline", "photo_revision", "replace_until"}
     assert set(row["prompt"]) == {"en", "es", "tr"}
     assert decision(client, recipient, mid, "protect").status_code == 204
     assert play(client, giver)["score"] == 1
@@ -116,13 +122,108 @@ def test_evidence_and_mixed_limit(client, pair):
         assert Image.open(BytesIO(photo.content)).width == 1600
         assert not play(client, giver)["next_attempt"]
         assert post(client, giver, "missions", day=1, attempt=4, custom="again").status_code == 409
-        assert post(client, recipient, "rate", id=mid, rating=5).status_code == 404
-        assert post(client, giver, "rate", id=mid, rating=6).status_code == 422
-        assert post(client, giver, "rate", id=mid, rating=5).status_code == 204
-        assert post(client, giver, "rate", id=mid, rating=1).status_code == 409
+        assert rate_photo(client, recipient, mid, 5).status_code == 404
+        assert rate_photo(client, giver, mid, 6).status_code == 422
+        assert rate_photo(client, giver, mid, 5).status_code == 204
+        assert rate_photo(client, giver, mid, 1).status_code == 409
     assert play(client, giver)["score"] == 5
     assert play(client, recipient)["score"] == 15
     assert play(client, giver)["next_attempt"] is None
+
+
+def test_evidence_replacement_is_atomic_and_preserves_deadlines(client, pair, pool, monkeypatch):
+    from app import game
+    from app.tables import notifications
+
+    giver, recipient, outsider = pair
+    at(2, 20)
+    mid = offer(client, giver)
+    submit(client, recipient, mid)
+    original, = play(client, recipient)["received"]
+    path = "/api/evidence/" + mid
+    old_photo = client.get(path, headers=headers(giver)).content
+    assert original["replace_until"] == original["deadline"] == "2030-01-03T08:00:00Z"
+    at(2, 21)  # Previously published photos must use a new gallery ID when replaced.
+    old_id = play(client, outsider)["gallery"][0]["id"]
+    assert client.post(path + "/replace", headers=headers(outsider), content=jpeg("red")).status_code == 404
+    assert client.post(path + "/replace", headers=headers(recipient), content=b"not an image").status_code == 422
+    assert client.get(path, headers=headers(giver)).content == old_photo
+
+    def fail_after_write(*args):
+        raise RuntimeError("Simulated storage failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(game, "remove_photo_interactions", fail_after_write)
+        with pytest.raises(RuntimeError, match="storage failure"):
+            client.post(path + "/replace", headers=headers(recipient), content=jpeg("red"))
+    assert client.get(path, headers=headers(giver)).content == old_photo
+    assert client.get("/api/gallery/" + old_id, headers=headers(outsider)).content == old_photo
+
+    assert client.post(path + "/replace", headers=headers(recipient), content=jpeg("red")).status_code == 204
+    current, = play(client, recipient)["received"]
+    assert current["photo_revision"] != original["photo_revision"]
+    assert current == original | {"photo_revision": current["photo_revision"]}
+    new_photo = client.get(path, headers=headers(giver)).content
+    assert new_photo != old_photo and b"private" not in new_photo
+    assert client.get("/api/gallery/" + old_id, headers=headers(outsider)).status_code == 404
+    published, = play(client, outsider)["gallery"]
+    assert published["day"] == 1 and published["id"] != old_id
+    assert client.get("/api/gallery/" + published["id"], headers=headers(outsider)).content == new_photo
+    stale = post(client, giver, "rate", id=mid, rating=5, photo_revision=original["photo_revision"])
+    assert stale.status_code == 409 and stale.json()["detail"] == "photo_changed"
+    assert post(client, giver, "rate", id=mid, rating=5).status_code == 409
+    assert rate_photo(client, giver, mid, 4).status_code == 204
+    assert client.post(path + "/replace", headers=headers(recipient), content=jpeg("blue")).status_code == 409
+    assert post(client, recipient, "withdraw", id=mid).status_code == 204
+    assert client.get(path, headers=headers(giver)).status_code == 404
+    assert play(client, recipient)["received"][0]["rating"] == 4
+    with pool.connect() as db:
+        assert db.scalars(select(score_events.c.amount).where(score_events.c.event == "rate:" + mid)).all() == [4]
+        assert db.scalars(select(notifications.c.kind).where(notifications.c.event_key == mid,
+                          notifications.c.kind == "mission_completed")).all() == ["mission_completed"]
+
+
+def test_evidence_replacement_checks_original_deadline_and_moderation(client, pair):
+    giver, recipient, _ = pair
+    mid = offer(client, giver)
+    at(2, 11)
+    submit(client, recipient, mid)
+    path = "/api/evidence/" + mid
+    assert play(client, recipient)["received"][0]["replace_until"] == "2030-01-02T12:00:00Z"
+    assert post(client, giver, "reports", kind="photo", ref=mid).status_code == 204
+    assert client.post(path + "/replace", headers=headers(recipient), content=jpeg("red")).status_code == 409
+    at(2, 12)
+    current, = play(client, recipient)["received"]
+    assert current["status"] == "submitted" and current["replace_until"] is None
+    assert current["deadline"] == "2030-01-02T23:00:00Z"
+    response = client.post(path + "/replace", headers=headers(recipient), content=jpeg("red"))
+    assert response.status_code == 409 and response.json()["detail"] == "replacement_closed"
+    assert post(client, recipient, "withdraw", id=mid).status_code == 204
+    assert play(client, recipient)["received"][0]["status"] == "expired"
+    assert client.post(path, headers=headers(recipient), content=jpeg()).status_code == 409
+
+
+def test_evidence_rating_during_upload_preserves_original(client, pair, monkeypatch):
+    from starlette.concurrency import run_in_threadpool
+    from app import game
+
+    giver, recipient, _ = pair
+    mid = offer(client, giver)
+    submit(client, recipient, mid)
+    path = "/api/evidence/" + mid
+    original = client.get(path, headers=headers(giver)).content
+    read_image = game.read_image
+
+    async def evaluate_during_upload(request):
+        jpeg = await read_image(request)
+        response = await run_in_threadpool(rate_photo, client, giver, mid, 5)
+        assert response.status_code == 204
+        return jpeg
+
+    monkeypatch.setattr(game, "read_image", evaluate_during_upload)
+    response = client.post(path + "/replace", headers=headers(recipient), content=jpeg("red"))
+    assert response.status_code == 409
+    assert client.get(path, headers=headers(giver)).content == original
 
 
 def test_declines_and_next_day(client, pair):
@@ -153,7 +254,7 @@ def test_offline_and_final_settlement(client, pair, pool):
             score_events.c.event == "missed_rating:" + mid)).all() == [-2]
     assert play(client, recipient)["score"] == 0
     assert play(client, outsider)["sent"][0]["status"] == "expired"
-    assert post(client, giver, "rate", id=mid, rating=4).status_code == 409
+    assert rate_photo(client, giver, mid, 4).status_code == 409
     at(6, 14)
     last = offer(client, giver)
     assert decision(client, recipient, last, "accept").status_code == 204
@@ -176,7 +277,7 @@ def test_simultaneous_ratings(client, pair):
 
     def rate(value):
         barrier.wait(timeout=5)
-        return post(client, giver, "rate", id=mid, rating=value).status_code
+        return rate_photo(client, giver, mid, value).status_code
 
     with ThreadPoolExecutor(2) as workers:
         assert sorted(workers.map(rate, [4, 5])) == [204, 409]
@@ -189,7 +290,7 @@ def test_gallery_release_privacy_and_removal(client, pair, pool):
     giver, receiver, host = pair
     mid = offer(client, giver)
     submit(client, receiver, mid)
-    assert post(client, giver, "rate", id=mid, rating=5).status_code == 204
+    assert rate_photo(client, giver, mid, 5).status_code == 204
     with pool.connect() as db:
         pid = db.scalar(select(evidence.c.photo_id))
     path = "/api/gallery/" + pid
@@ -280,7 +381,7 @@ def test_suppressed_evidence_and_cleanup(client, pair, pool):
     submit(client, receiver, mid)
     assert post(client, giver, "reports", kind="photo", ref=mid).status_code == 204
     assert client.get("/api/evidence/" + mid, headers=headers(giver)).status_code == 404
-    assert post(client, giver, "rate", id=mid, rating=1).status_code == 409
+    assert rate_photo(client, giver, mid, 1).status_code == 409
     run(pool, at(2, 21))
     assert play(client, giver)["score"] == 6
     assert play(client, receiver)["score"] == 0
@@ -387,7 +488,7 @@ def test_suspended_vote_and_expelled_voter(client, pair):
     g, r, h = [me(client, k)["me"] for k in pair]
     completed = offer(client, giver)
     submit(client, receiver, completed)
-    assert post(client, giver, "rate", id=completed, rating=5).status_code == 204
+    assert rate_photo(client, giver, completed, 5).status_code == 204
     mid = offer(client, giver)
     assert post(client, receiver, "reports", kind="mission", ref=mid).status_code == 204
     at(6, 15)
@@ -466,7 +567,7 @@ def test_all_awards_from_play_and_shared_ties(client, pair, pool):
     at(3)
     mid = offer(client, giver)
     submit(client, receiver, mid)
-    assert post(client, giver, "rate", id=mid, rating=5).status_code == 204
+    assert rate_photo(client, giver, mid, 5).status_code == 204
     at(4)
     assert decision(client, receiver, offer(client, giver), "accept").status_code == 204
     at(5)
@@ -542,8 +643,8 @@ def test_notifications_delivery_privacy_and_read_status(client, pair, pool):
     assert decision(client, receiver, rejected, "reject").status_code == 204
     rated = offer(client, giver)
     submit(client, receiver, rated)
-    assert post(client, giver, "rate", id=rated, rating=4).status_code == 204
-    assert post(client, giver, "rate", id=rated, rating=4).status_code == 409
+    assert rate_photo(client, giver, rated, 4).status_code == 204
+    assert rate_photo(client, giver, rated, 4).status_code == 409
     unrated = offer(client, giver)
     submit(client, receiver, unrated)
     deadline = at(6, 17)
@@ -583,7 +684,7 @@ def test_mission_carries_through_midnight_with_independent_deadlines(client, pai
     at(3, 18)
     assert play(client, giver)["sent"][0]["status"] == "submitted"
     deadline = at(3, 19)
-    assert post(client, giver, "rate", id=mid, rating=5).status_code == 409
+    assert rate_photo(client, giver, mid, 5).status_code == 409
     run(pool, deadline)
     run(pool, deadline)
     assert play(client, giver)["next_attempt"] == 1
@@ -697,7 +798,7 @@ def test_second_review_anonymity_rounding_and_score(client, pair, pool, monkeypa
     nickname = me(client, giver)["recipient"]["nickname"]
     mid = offer(client, giver, custom=f"{nickname}: Find a leaf")
     submit(client, recipient, mid)
-    assert post(client, giver, "rate", id=mid, rating=original).status_code == 204
+    assert rate_photo(client, giver, mid, original).status_code == 204
     assert post(client, giver, "second-reviews/request", id=mid).status_code == 404
     assert mid in play(client, recipient)["review_requests"]
     assert post(client, recipient, "second-reviews/request", id=mid).status_code == 204
@@ -748,7 +849,7 @@ def test_second_review_invalidation(client, pair, pool, monkeypatch, reason):
         at(6, 14)
     mid = offer(client, giver)
     submit(client, recipient, mid)
-    assert post(client, giver, "rate", id=mid, rating=4).status_code == 204
+    assert rate_photo(client, giver, mid, 4).status_code == 204
     assert post(client, recipient, "second-reviews/request", id=mid).status_code == 204
     review, = play(client, reviewer)["assigned_reviews"]
     if reason == "window":
@@ -773,7 +874,7 @@ def test_second_review_request_window_and_no_candidate(client, pair, monkeypatch
     participants = {me(client, key)["me"] for key in (giver, recipient)}
     mid = offer(client, giver)
     submit(client, recipient, mid)
-    assert post(client, giver, "rate", id=mid, rating=3).status_code == 204
+    assert rate_photo(client, giver, mid, 3).status_code == 204
     monkeypatch.setattr("app.scoring.active_ids", lambda *_: participants)
     assert post(client, recipient, "second-reviews/request", id=mid).json() == {"detail": "secondReviewNoReviewer"}
     at(2, 12)
@@ -918,6 +1019,33 @@ def test_room_compensation_backfill_is_scoped_idempotent_and_preserves_history(c
 
 def upload_compensation(client, key, mission_id):
     return client.post("/api/compensation-evidence/" + mission_id, headers=headers(key), content=jpeg())
+
+
+def test_compensation_evidence_replacement_invalidates_stale_review(client, pair, pool, monkeypatch):
+    _, recipient, reviewer = pair
+    activate_compensation(pool, at(1))
+    at(2, 21)
+    mission, *_ = play(client, recipient)["compensation"]
+    reviewer_id = me(client, reviewer)["me"]
+    monkeypatch.setattr("app.compensation_routes.choice", lambda _: reviewer_id)
+    assert upload_compensation(client, recipient, mission["id"]).status_code == 204
+    old, = play(client, reviewer)["compensation_reviews"]
+    own = next(m for m in play(client, recipient)["compensation"] if m["id"] == mission["id"])
+    assert own["replace_until"] == "2030-01-03T21:00:00Z"
+    path = "/api/compensation-evidence/"
+    old_photo = client.get(path + old["id"], headers=headers(reviewer)).content
+    replace = path + mission["id"] + "/replace"
+    assert client.post(replace, headers=headers(reviewer), content=jpeg("red")).status_code == 404
+    assert client.post(replace, headers=headers(recipient), content=b"invalid").status_code == 422
+    assert client.get(path + old["id"], headers=headers(reviewer)).content == old_photo
+    assert client.post(replace, headers=headers(recipient), content=jpeg("red")).status_code == 204
+    new, = play(client, reviewer)["compensation_reviews"]
+    assert new["id"] != old["id"] and new["deadline"] == old["deadline"]
+    assert client.get(path + old["id"], headers=headers(reviewer)).status_code == 404
+    assert client.get(path + new["id"], headers=headers(reviewer)).content != old_photo
+    assert post(client, reviewer, "compensation-evaluate", id=old["id"], rating=5).status_code == 404
+    assert post(client, reviewer, "compensation-evaluate", id=new["id"], rating=3).status_code == 204
+    assert client.post(replace, headers=headers(recipient), content=jpeg("blue")).status_code == 404
 
 
 def test_compensation_private_evaluation_and_awards(client, pair, pool, monkeypatch):
@@ -1121,7 +1249,7 @@ def test_gallery_publishes_all_27_closed_day_photos_to_all_members(client, pool,
 
     at(4, 6)
     mid, _, giver = submitted[0]
-    assert post(client, giver, "rate", id=mid, rating=5).status_code == 204
+    assert rate_photo(client, giver, mid, 5).status_code == 204
     assert gallery(keys[0]) == initial
     run(pool, at(4, 8))
     assert gallery(keys[0]) == initial
@@ -1137,7 +1265,7 @@ def test_gallery_accepts_legacy_rating_without_timestamp(client, pair, pool):
     at(2, 20)
     mid = offer(client, giver)
     submit(client, recipient, mid)
-    assert post(client, giver, "rate", id=mid, rating=4).status_code == 204
+    assert rate_photo(client, giver, mid, 4).status_code == 204
     with pool.begin() as db:
         db.execute(missions.update().where(missions.c.id == mid).values(rated_at=None))
     at(2, 21)

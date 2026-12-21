@@ -226,6 +226,8 @@ Revision `0007_notifications` adds the inbox table. Apply it before releasing th
 
 Missions have 12 hours from assignment to submit and another 12 hours from photo submission to evaluate. Both windows end no later than the final activity cutoff. Notes and assignment attempts reset at room-local midnight, while unresolved missions continue to block the next assignment. A carryover that blocks the entire day waives the missed-assignment penalty. Automatic evaluation earns the recipient +3. The sender loses 2 points only after a full evaluation window with access to the photo.
 
+Use **Replace photo** on a submitted ordinary or compensation mission while it is unrated, unblocked and still within its original completion window. The original photo stays until the new upload succeeds. Replacement keeps the original submission date and evaluation deadline. If the reviewer had the previous version open, refresh the room before rating. **Delete my photo** still permanently closes an unrated submission.
+
 Existing pending missions keep their original assignment and submission timestamps. The first settlement under the updated API applies the new deadlines to those timestamps. Already elapsed deadlines settle at that pass. Existing resolved missions, ratings and posted score events retain their historical values. Revision `0008_mission_resolution` adds a nullable resolution timestamp. Historical rows without a rejection timestamp use their original assignment day for ordinary-rejection counting.
 
 Select the score on Home to view earned points, penalties and the event ledger. Room hosts can select another room participant. Audit rows show event types and times without actor, counterparty, mission or note details.

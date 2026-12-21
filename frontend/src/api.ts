@@ -32,6 +32,7 @@ export type DailyNote = {day: number; body: string; sweet: import("./gifts").Swe
 type Prompt = Record<string, string>;
 export type Mission = {
   id: string; day: number; prompt: Prompt; rating: number | null; deadline: string | null;
+  replace_until?: string | null; photo_revision?: string | null;
   status: "offered" | "accepted" | "submitted" | "rated" | "auto_rated" | "rejected" | "protected" | "expired";
 };
 export type Standing = {
@@ -49,6 +50,7 @@ export type SecondReviewResult = {status: "pending" | "completed" | "expired"; r
 export type CompensationMission = {
   id: string; day: number; prompt: Prompt; status: "offered" | "submitted" | "rated" | "auto_rated" | "expired";
   deadline: string | null; rating: number | null; has_photo: boolean;
+  replace_until?: string | null; photo_revision?: string | null;
 };
 export type GalleryReaction = "angry" | "sick" | "heart" | "laugh" | "confused";
 export type GalleryInteractions = {

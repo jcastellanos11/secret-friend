@@ -1,4 +1,6 @@
 const MAX_CONCURRENT = 3;
+const MAX_CACHE_BYTES = 48 * 1024 * 1024;
+const MAX_CACHE_PHOTOS = 192;
 let active = 0;
 const waiting: (() => void)[] = [];
 
@@ -45,12 +47,21 @@ export async function loadGalleryPhoto(load: () => Promise<Response>, signal: Ab
 // One in-memory cache per authenticated Room. Every response remains private and no-store.
 export function createGalleryCache(fetchPhoto: (id: string, signal: AbortSignal) => Promise<Response>) {
   let allowed = new Set<string>();
+  let cachedBytes = 0;
   const blobs = new Map<string, Blob>();
   const pending = new Map<string, {controller: AbortController; download: Promise<Blob>}>();
 
+  function evict(id: string) {
+    const blob = blobs.get(id);
+    if (blob) {
+      cachedBytes -= blob.size;
+      blobs.delete(id);
+    }
+  }
+
   function retain(ids: string[]) {
     allowed = new Set(ids);
-    for (const id of blobs.keys()) if (!allowed.has(id)) blobs.delete(id);
+    for (const id of blobs.keys()) if (!allowed.has(id)) evict(id);
     for (const [id, item] of pending) {
       if (allowed.has(id)) continue;
       pending.delete(id);
@@ -72,7 +83,10 @@ export function createGalleryCache(fetchPhoto: (id: string, signal: AbortSignal)
     const download = loadGalleryPhoto(() => fetchPhoto(id, controller.signal), controller.signal).then(blob => {
       controller.signal.throwIfAborted();
       blobs.set(id, blob);
-      if (blobs.size > 12) blobs.delete(blobs.keys().next().value!);
+      cachedBytes += blob.size;
+      while (cachedBytes > MAX_CACHE_BYTES || blobs.size > MAX_CACHE_PHOTOS) {
+        evict(blobs.keys().next().value!);
+      }
       return blob;
     }).finally(() => {
       if (pending.get(id)?.controller === controller) pending.delete(id);

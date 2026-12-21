@@ -53,8 +53,14 @@ def natural_deadline(mission):
     return utc(mission.submitted_at if mission.status == "submitted" else mission.created_at) + MISSION_WINDOW
 
 
+def completion_deadline(room, mission):
+    return min(utc(mission.created_at) + MISSION_WINDOW, cutoff(room, room.days))
+
+
 def mission_deadline(room, mission):
-    return min(natural_deadline(mission), cutoff(room, room.days))
+    if mission.status == "submitted":
+        return min(natural_deadline(mission), cutoff(room, room.days))
+    return completion_deadline(room, mission)
 
 
 def on_day(room, day, timestamp, fallback_day):

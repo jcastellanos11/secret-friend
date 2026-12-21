@@ -199,7 +199,8 @@ function App() {
     const boundary = !final ? play.cutoff : final.voting ? final.reveal :
       final.can_upload ? final.upload_until : final.album_open ? final.expires : null;
     if (!boundary) return;
-    const deadlines = [...play.sent, ...play.received].flatMap(m => m.deadline ? [Date.parse(m.deadline)] : []);
+    const deadlines = [...play.sent, ...play.received].flatMap(m =>
+      [m.deadline, m.replace_until].filter((value): value is string => Boolean(value)).map(Date.parse));
     const reviewDeadlines = [
       ...Object.values(play.review_requests ?? {}),
       ...(play.assigned_reviews ?? []).map(review => review.deadline),

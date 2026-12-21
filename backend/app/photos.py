@@ -1,3 +1,4 @@
+from hashlib import sha256
 from io import BytesIO
 from threading import BoundedSemaphore
 
@@ -9,6 +10,10 @@ MAX_UPLOAD = 5_000_000
 MAX_PIXELS = 24_000_000
 MAX_EDGE = 1600
 _slots = BoundedSemaphore(2)
+
+
+def revision(photo_id: str | None):
+    return sha256(f"evidence-revision:{photo_id}".encode()).hexdigest()[:32] if photo_id else None
 
 
 def sanitize(raw: bytes) -> bytes:

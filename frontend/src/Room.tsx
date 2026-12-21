@@ -149,11 +149,24 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
 }) {
   const { members, state, settings, play } = data;
   const token = restoreSession();
+  const [gallerySessionChanged, setGallerySessionChanged] = useState(false);
   const galleryCache = useMemo(() => createGalleryCache((id, signal) => fetch(apiUrl("/api/gallery/" + id), {
     headers: {Authorization: "Bearer " + token, "X-Room-Id": roomId},
     cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
   })), [roomId, token]);
-  useEffect(() => () => galleryCache.retain([]), [galleryCache]);
+  useEffect(() => {
+    function checkSession() {
+      if (restoreSession() !== token) {
+        galleryCache.retain([]);
+        setGallerySessionChanged(true);
+      }
+    }
+    window.addEventListener("storage", checkSession);
+    return () => {
+      window.removeEventListener("storage", checkSession);
+      galleryCache.retain([]);
+    };
+  }, [galleryCache, token]);
   const galleryPhotos = play?.gallery;
   const albumExpired = play?.finale?.album_open === false;
   useEffect(() => {
@@ -223,11 +236,11 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
       <button className="plain self-start" onClick={() => go("dashboard")}>← {t("dashboard")}</button>
       {view === "results" && play?.finale?.standings &&
         <FinalePanel finale={play.finale} data={data} action={action} roomId={roomId} />}
-      {view === "album" && play && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache}
+      {view === "album" && play && !gallerySessionChanged && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache}
         nickname={self.nickname} album timezone={settings.timezone} />}
     </> : view !== "event" ? <>
       <Game key={play?.day} roomRefresh={roomRefresh} data={data} view={view} go={go} roomId={roomId} action={action} />
-      {view === "dashboard" && play && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache}
+      {view === "dashboard" && play && !gallerySessionChanged && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache}
         nickname={self.nickname} album={false} timezone={settings.timezone} />}
     </> : <>
         <h1>{t(play ? "event" : state)}</h1>

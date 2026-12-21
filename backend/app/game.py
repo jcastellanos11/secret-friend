@@ -1,8 +1,9 @@
 """Private daily play. authenticate() holds the room lock through commit."""
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 import re
 import secrets
+from time import monotonic
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -13,13 +14,13 @@ from . import compensation, schemas as s, scoring
 from .auth import authenticate, engine, room_session
 from .clock import utc_now
 from .catalog import CATALOG
-from .photos import read_image
+from .photos import read_image, revision
 from .notifications import notify, notify_recipient
 from .finale import final_view
 from .second_reviews import REVIEW_WINDOW, definitive_rating, review_rows, reviewable_missions
 from .tables import accounts, assignments, evidence, missions, notes, players, reports, second_reviews
 from .tables import compensation_missions as compensation_items
-from .moderation import gallery, image, review, visible_photos
+from .moderation import gallery, image, remove_photo_interactions, review, visible_photos
 
 router = APIRouter(prefix="/api")
 def mission_list(db, room, giver):
@@ -33,11 +34,20 @@ def options(sent):
     return {k: v for k, v in CATALOG.items() if k not in used} or CATALOG
 
 
-def visible(room, rows):
-    return [s.Mission(id=m.id, day=m.day, status=m.status, rating=m.rating,
-                      deadline=scoring.mission_deadline(room, m) if m.status in scoring.PENDING else None,
-                      prompt={} if m.status == "protected" else m.prompt)
-            for m in reversed(rows)]
+def visible(room, rows, photos, now, *, can_replace=False):
+    result = []
+    for m in reversed(rows):
+        photo_revision = revision(photos.get(m.id))
+        replace_until = None
+        if can_replace and m.status == "submitted" and photo_revision:
+            deadline = scoring.completion_deadline(room, m)
+            if now < deadline:
+                replace_until = deadline
+        result.append(s.Mission(id=m.id, day=m.day, status=m.status, rating=m.rating,
+            deadline=scoring.mission_deadline(room, m) if m.status in scoring.PENDING else None,
+            prompt={} if m.status == "protected" else m.prompt, replace_until=replace_until,
+            photo_revision=photo_revision))
+    return result
 
 
 def suspended(db, room, giver):
@@ -89,11 +99,14 @@ def compensation_view(db, room, me, day, now):
     items = compensation_items.c
     blocked = compensation.pending_reports(room.id)
     own = db.execute(select(items.id, items.day, items.prompt, items.status, items.rating,
-                           items.review_deadline, (items.jpeg.is_not(None) & items.id.not_in(blocked)).label("has_photo"))
+                           items.review_id, items.review_deadline,
+                           (items.jpeg.is_not(None) & items.id.not_in(blocked)).label("has_photo"))
                      .where(items.room_id == room.id, items.player_id == me.id, items.day <= (day or room.days))
                      .order_by(items.day.desc(), items.source_day, items.slot))
     missions = [s.CompensationMission(
         id=m.id, day=m.day, prompt=m.prompt, status=m.status, rating=m.rating, has_photo=m.has_photo,
+        replace_until=scoring.cutoff(room, m.day) if m.status == "submitted" and m.day == day and m.has_photo else None,
+        photo_revision=revision(m.review_id) if m.has_photo else None,
         deadline=scoring.cutoff(room, m.day) if m.status == "offered" else
             scoring.utc(m.review_deadline) if m.status == "submitted" and now < scoring.utc(m.review_deadline) else None) for m in own]
     reviews = db.execute(compensation.reviewer_item(room.id, me.id, now).with_only_columns(
@@ -113,8 +126,10 @@ def play_view(db, room, me, now):
     sent = mission_list(db, room, me.id)
     today = [m for m in sent if m.day == day]
     inbox = mission_list(db, room, incoming)
-    photos = {m.id for m in sent + inbox if m.submitted_at}
-    hidden = photos - set(db.scalars(visible_photos(room).where(evidence.c.mission_id.in_(photos))))
+    submitted = {m.id for m in sent + inbox if m.submitted_at}
+    photos = dict(db.execute(visible_photos(room).where(evidence.c.mission_id.in_(submitted))
+                            .with_only_columns(evidence.c.mission_id, evidence.c.photo_id)).all())
+    hidden = submitted - photos.keys()
     available = bool(day) and not suspended(db, room, me.id) and scoring.can_offer(room, day, sent, today)
     available = available and compensation.permits_ordinary_offer(db, room, me.id, day, today)
     choices = options(sent) if available else {}
@@ -130,8 +145,8 @@ def play_view(db, room, me, now):
         sent_note=bool(db.scalar(select(notes.c.day).where(
             notes.c.room_id == room.id, notes.c.giver == me.id, notes.c.day == day))),
         received_notes=note_history(db, room, incoming), sent_notes=note_history(db, room, me.id),
-        sent=visible(room, sent),
-        received=visible(room, inbox),
+        sent=visible(room, sent, photos, now),
+        received=visible(room, inbox, photos, now, can_replace=bool(day) and not suspended(db, room, incoming)),
         next_attempt=len(today) + 1 if available else None,
         choices=choices, suggestion=secrets.choice(list(choices)) if choices else None,
     )
@@ -192,7 +207,7 @@ def offer(body: s.Offer, identity=Depends(room_session), now: datetime = Depends
 
 
 def private_mission(db, room, me, mid, role):
-    m = db.execute(select(missions, assignments.c.recipient).join(assignments).where(
+    m = db.execute(select(missions, assignments.c.recipient, assignments.c.suspended).join(assignments).where(
         missions.c.room_id == room.id, missions.c.id == mid)).first()
     if not m or me.id not in {
         "sender": (m.giver,), "receiver": (m.recipient,), "pair": (m.giver, m.recipient)
@@ -231,22 +246,39 @@ def decide(body: s.Decision, identity=Depends(room_session), now: datetime = Dep
 
 
 @router.post("/rate", status_code=204)
-def rate(body: s.Rating, identity=Depends(room_session), now: datetime = Depends(utc_now),
+def rate(body: s.EvidenceRating, identity=Depends(room_session), now: datetime = Depends(utc_now),
          pool: Engine = Depends(engine)):
     with turn(pool, identity, now) as (db, room, me, day):
         m = private_mission(db, room, me, body.id, "sender")
         require(m, "submitted")
-        if not db.scalar(visible_photos(room).where(missions.c.id == m.id)):
+        photo_id = db.scalar(visible_photos(room).where(missions.c.id == m.id).with_only_columns(evidence.c.photo_id))
+        if not photo_id:
             raise HTTPException(409, "mission_blocked")
+        if body.photo_revision != revision(photo_id):
+            raise HTTPException(409, "photo_changed")
         db.execute(missions.update().where(missions.c.id == m.id).values(
             status="rated", rating=body.rating, rated_at=now, resolved_at=now))
         scoring.score(db, room, m.recipient, day, "rate:" + m.id, body.rating, now)
         notify(db, room.id, m.recipient, "mission_rated", m.id, now)
 
 
-def check_upload(pool, identity, mid, now, jpeg=None):
+def check_upload(pool, identity, mid, now, jpeg=None, *, replacing=False):
+    started = monotonic()
     with turn(pool, identity, now) as (db, room, me, day):
         m = private_mission(db, room, me, mid, "receiver")
+        if replacing:
+            require(m, "submitted")
+            if now + timedelta(seconds=monotonic() - started) >= scoring.completion_deadline(room, m):
+                raise HTTPException(409, "replacement_closed")
+            photo_id = db.scalar(visible_photos(room).where(missions.c.id == m.id)
+                                 .with_only_columns(evidence.c.photo_id))
+            if m.suspended or not photo_id:
+                raise HTTPException(409, "mission_blocked")
+            if jpeg is not None:
+                db.execute(evidence.update().where(evidence.c.mission_id == m.id)
+                           .values(jpeg=jpeg, photo_id=uuid4().hex))
+                remove_photo_interactions(db, room.id, photo_id)
+            return
         require(m, "accepted")
         if jpeg is not None:
             db.execute(evidence.insert().values(mission_id=m.id, photo_id=uuid4().hex, jpeg=jpeg))
@@ -266,6 +298,18 @@ def upload(mid: s.MissionId, jpeg: bytes = Depends(read_photo), identity=Depends
            now: datetime = Depends(utc_now, use_cache=False), pool: Engine = Depends(engine)):
     # Read and decode outside the lock, then check the fresh time and state again.
     check_upload(pool, identity, mid, now, jpeg)
+
+
+async def read_replacement(mid: s.MissionId, request: Request, identity=Depends(room_session),
+                           now: datetime = Depends(utc_now), pool: Engine = Depends(engine)):
+    await run_in_threadpool(check_upload, pool, identity, mid, now, replacing=True)
+    return await read_image(request)
+
+
+@router.post("/evidence/{mid}/replace", status_code=204)
+def replace_photo(mid: s.MissionId, jpeg: bytes = Depends(read_replacement), identity=Depends(room_session),
+                  now: datetime = Depends(utc_now, use_cache=False), pool: Engine = Depends(engine)):
+    check_upload(pool, identity, mid, now, jpeg, replacing=True)
 
 
 @router.get("/evidence/{mid}", response_class=Response)

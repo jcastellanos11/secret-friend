@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject, type TouchEvent } from "react";
 import i18next from "i18next";
 import { request, restoreSession, type GalleryEntry, type GalleryInteractions, type GalleryReaction, type Play } from "./api";
 import { ConfirmButton } from "./Confirmation";
@@ -16,35 +16,20 @@ function photoMessage(error: unknown) {
   return ["unauthorized", "forbidden", "not_found", "limited", "invalid"].includes(key) ? key : "unavailable";
 }
 
-function Carousel({photos, cache, action, nickname, write}: {
-  photos: GalleryEntry[]; cache: GalleryCache; action: Action; nickname: string;
-  write: (path: string, body: object, photoId: string) => Promise<void>;
-}) {
-  const [selected, setSelected] = useState<string>();
-  const [full, setFull] = useState(false);
-  const [image, setImage] = useState<{id: string; url?: string; error?: string}>();
+function useGalleryImage(cache: GalleryCache, id?: string) {
+  const [image, setImage] = useState<{cache: GalleryCache; id: string; url?: string; error?: string}>();
   const [retry, setRetry] = useState(0);
-  const touch = useRef<{x: number; y: number} | null>(null);
-  const fullCarousel = useRef<HTMLDivElement>(null);
-  const lastSwipe = useRef(0);
-  const index = Math.max(0, photos.findIndex(photo => photo.id === selected));
-  const photo = photos[index];
-  const id = photo.id;
-  const url = image?.id === id ? image.url : undefined;
-  const error = image?.id === id ? image.error : undefined;
-  const slow = useSlowRequest(!url && !error);
-  const previous = photos[index - 1]?.id;
-  const next = photos[index + 1]?.id;
-
   useEffect(() => {
+    if (!id) return;
     let disposed = false;
     let objectUrl: string | undefined;
+    setImage(undefined);
     cache.get(id).then(blob => {
       if (disposed) return;
       objectUrl = URL.createObjectURL(blob);
-      setImage({id, url: objectUrl});
+      setImage({cache, id, url: objectUrl});
     }).catch(error => {
-      if (!disposed) setImage({id, error: photoMessage(error)});
+      if (!disposed) setImage({cache, id, error: photoMessage(error)});
     });
     return () => {
       disposed = true;
@@ -52,19 +37,81 @@ function Carousel({photos, cache, action, nickname, write}: {
     };
   }, [cache, id, retry]);
 
+  const current = image?.id === id && image?.cache === cache ? image : undefined;
+  return {url: current?.url, error: current?.error, reload: () => {
+    setImage(undefined);
+    setRetry(value => value + 1);
+  }};
+}
+
+function GalleryTile({photo, cache, open}: {photo: GalleryEntry; cache: GalleryCache; open: () => void}) {
+  const tile = useRef<HTMLButtonElement>(null);
+  const [near, setNear] = useState(false);
+  const {url, error} = useGalleryImage(cache, near ? photo.id : undefined);
+  useEffect(() => {
+    if (!tile.current) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setNear(true);
+        observer.disconnect();
+      }
+    }, {rootMargin: "120px 0px"});
+    observer.observe(tile.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const counts = (Object.keys(reactions) as GalleryReaction[]).filter(reaction => (photo.counts[reaction] ?? 0) > 0);
+  const comments = photo.comments.length;
+  return <article className="gallery-tile">
+    <button ref={tile} type="button" aria-haspopup="dialog"
+      aria-label={i18next.t("openGalleryPhoto", {name: photo.nickname})} onClick={open}>
+      <span className={"gallery-preview" + (!url && !error ? " gallery-skeleton" : "")}>
+        {url ? <img src={url} alt="" decoding="async" /> : error && <span>{t("galleryPreviewUnavailable")}</span>}
+      </span>
+      <span className="gallery-uploader"><span aria-hidden="true">{photo.avatar}</span> {photo.nickname}</span>
+    </button>
+    {(counts.length > 0 || comments > 0) && <div className="gallery-counts">
+      {counts.map(reaction => <span key={reaction}>
+        <span aria-hidden="true">{reactions[reaction]} {photo.counts[reaction]}</span>
+        <span className="sr-only">{i18next.t(`galleryReaction_${reaction}`, {count: photo.counts[reaction]})}</span>
+      </span>)}
+      {comments > 0 && <span>
+        <span aria-hidden="true">💬 {comments}</span>
+        <span className="sr-only">{t("galleryComments")} · {comments}</span>
+      </span>}
+    </div>}
+  </article>;
+}
+
+function Carousel({photos, startId, focus, cache, action, nickname, write}: {
+  photos: GalleryEntry[]; cache: GalleryCache; action: Action; nickname: string;
+  startId: string; focus: RefObject<HTMLElement | null>;
+  write: (path: string, body: object, photoId: string) => Promise<void>;
+}) {
+  const [selected, setSelected] = useState(startId);
+  const [full, setFull] = useState(false);
+  const touch = useRef<{x: number; y: number} | null>(null);
+  const fullCarousel = useRef<HTMLDivElement>(null);
+  const lastSwipe = useRef(0);
+  const index = Math.max(0, photos.findIndex(photo => photo.id === selected));
+  const photo = photos[index];
+  const id = photo.id;
+  const {url, error, reload} = useGalleryImage(cache, id);
+  const slow = useSlowRequest(!url && !error);
+  const previous = photos[index - 1]?.id;
+  const next = photos[index + 1]?.id;
+
   useEffect(() => {
     if (url) for (const neighbor of [previous, next]) {
       if (neighbor) void cache.get(neighbor).catch(() => {});
     }
   }, [cache, url, previous, next]);
 
-  const move = (command: string) => {
-    const target = photos[galleryIndex(index, photos.length, command)].id;
-    if (target !== id) {
-      setImage(undefined);
-      setSelected(target);
-    }
-  };
+  const move = (command: string) => setSelected(photos[galleryIndex(index, photos.length, command)].id);
   const keyboard = (event: KeyboardEvent) => {
     if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
       event.preventDefault();
@@ -94,14 +141,11 @@ function Carousel({photos, cache, action, nickname, write}: {
   </div>;
   const content = error ? <div>
     <p role="alert">{t(error)}</p>
-    {(error === "limited" || error === "unavailable") && <button type="button" onClick={() => {
-      setImage(undefined);
-      setRetry(value => value + 1);
-    }}>{t("tryAgain")}</button>}
+    {(error === "limited" || error === "unavailable") && <button type="button" onClick={reload}>{t("tryAgain")}</button>}
   </div> : <LoadingStatus slow={slow} />;
 
   return <>
-    <section className="gallery-carousel" tabIndex={0} aria-label={t("photoCarousel")} onKeyDown={keyboard}>
+    <section ref={focus} className="gallery-carousel" tabIndex={0} aria-label={t("photoCarousel")} onKeyDown={keyboard}>
       <div className="gallery-frame" onTouchStart={touchStart} onTouchEnd={touchEnd}
         onTouchCancel={() => { touch.current = null; }}>
         {url ? <button type="button" aria-label={t("fullscreenPhoto")} aria-haspopup="dialog"
@@ -201,6 +245,8 @@ export function Gallery({play, roomId, nickname, action, album, timezone, cache}
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [day, setDay] = useState<number | null>();
+  const [detail, setDetail] = useState<{id: string; scrollTop: number}>();
+  const detailFocus = useRef<HTMLElement>(null);
   const revision = useRef(0);
   useEffect(() => {
     if (!section.current || expired) return;
@@ -270,6 +316,17 @@ export function Gallery({play, roomId, nickname, action, album, timezone, cache}
   const latest = [...days].reverse().find(day => day !== null);
   const selected = day !== undefined && days.includes(day) ? day : latest ?? days[0];
   const slides = gallery.filter(photo => photo.day === selected);
+  const detailOpen = Boolean(detail && day === selected && slides.length);
+  useEffect(() => {
+    if (detail && (!detailOpen || expired)) setDetail(undefined);
+  }, [detail, detailOpen, expired]);
+
+  function closeDetail() {
+    if (!detail) return;
+    setDetail(undefined);
+    window.requestAnimationFrame(() => window.scrollTo({top: detail.scrollTop, behavior: "instant"}));
+  }
+
   if (expired) return <p>{t("albumExpired")}</p>;
   return <section className="panel" ref={section}>
     <h2>{t(album ? "album" : "gallery")}</h2>
@@ -296,7 +353,16 @@ export function Gallery({play, roomId, nickname, action, album, timezone, cache}
         {day === null ? t("meeting") : t("day") + " " + day}
       </button>)}
     </div>
-    {slides.length > 0 && <Carousel key={selected ?? "meeting"} photos={slides} cache={cache} action={action}
-      nickname={nickname} write={write} />}
+    <div className="gallery-grid">
+      {slides.map(photo => <GalleryTile key={photo.id} photo={photo} cache={cache} open={() => {
+        setDay(photo.day);
+        setDetail({id: photo.id, scrollTop: window.scrollY});
+      }} />)}
+    </div>
+    {detail && detailOpen && <Dialog wide title={t("galleryPhotoDetails")} className="gallery-detail"
+      focusOnOpen={detailFocus} close={closeDetail}>
+      <Carousel startId={detail.id} focus={detailFocus} photos={slides} cache={cache} action={action}
+        nickname={nickname} write={write} />
+    </Dialog>}
   </section>;
 }

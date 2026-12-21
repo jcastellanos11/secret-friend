@@ -188,6 +188,10 @@ class Rating(Input):
     rating: int = Field(strict=True, ge=1, le=5)
 
 
+class EvidenceRating(Rating):
+    photo_revision: MissionId | None = None
+
+
 class SecondReviewResult(BaseModel):
     status: Literal["pending", "completed", "expired"]
     rating: int | None
@@ -203,6 +207,8 @@ class AnonymousReview(BaseModel):
 
 class Mission(BaseModel):
     deadline: datetime | None = None
+    replace_until: datetime | None = None
+    photo_revision: str | None = None
     id: str
     day: int
     prompt: Prompt
@@ -311,6 +317,8 @@ class CompensationMission(BaseModel):
     deadline: datetime | None
     rating: int | None
     has_photo: bool
+    replace_until: datetime | None = None
+    photo_revision: str | None = None
 
 
 class Play(BaseModel):

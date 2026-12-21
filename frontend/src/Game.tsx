@@ -84,6 +84,21 @@ function MissionDeadline({deadline, label}: {deadline: string; label: string}) {
   </small>;
 }
 
+function ReplaceEvidence({path, action}: {path: string; action: Action}) {
+  return <details>
+    <summary>{t("replacePhoto")}</summary>
+    <form onSubmit={event => {
+      event.preventDefault();
+      const photo = new FormData(event.currentTarget).get("photo");
+      if (photo instanceof File) action(path, photo);
+    }}>
+      <small>{t("replacePhotoHelp")}</small>
+      <input type="file" name="photo" aria-label={t("replacePhoto")} accept="image/jpeg,image/png,image/webp" required />
+      <LoadingButton actionKey={path} className="primary">{t("replacePhoto")}</LoadingButton>
+    </form>
+  </details>;
+}
+
 function CompensationMissions({play, roomId, action}: {play: Play; roomId: string; action: Action}) {
   const missions = play.compensation ?? [];
   const reviewing = play.compensation_reviews ?? [];
@@ -105,7 +120,9 @@ function CompensationMissions({play, roomId, action}: {play: Play; roomId: strin
       <LoadingButton actionKey={"compensation-evidence/" + mission.id} className="primary">{t("upload")}</LoadingButton>
     </form>}
     {mission.has_photo && <>
-      <Photo source="compensation-evidence" id={mission.id} roomId={roomId} auto={false} enlarge />
+      <Photo source="compensation-evidence" id={mission.id} roomId={roomId} auto={false} enlarge key={mission.photo_revision} />
+      {mission.replace_until && <ReplaceEvidence key={"replace:" + mission.photo_revision}
+        path={"compensation-evidence/" + mission.id + "/replace"} action={action} />}
       <ConfirmButton label={t("withdraw")} consequence={t("confirmEvidenceDelete")} tone="danger"
         execute={() => action("withdraw", {id: mission.id}, "withdraw:" + mission.id)} />
     </>}
@@ -190,7 +207,9 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review }: {
       <Report kind="mission" target={id} action={action} />}
     {hidden && <small>{t("photoHidden")}</small>}
     {!hidden && (status === "submitted" || m.rating !== null) && <>
-      <Photo id={id} roomId={roomId} auto={sent && status === "submitted"} />
+      <Photo id={id} roomId={roomId} auto={sent && status === "submitted"} key={m.photo_revision} />
+      {!sent && m.replace_until && <ReplaceEvidence key={"replace:" + m.photo_revision}
+        path={"evidence/" + id + "/replace"} action={action} />}
       {sent ? <Report kind="photo" target={id} action={action} /> :
         <ConfirmButton className="plain" label={t("withdraw")} consequence={t("confirmEvidenceDelete")} tone="danger"
           execute={() => action("withdraw", {id}, "withdraw:" + id)} />}
@@ -198,8 +217,10 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review }: {
     {!hidden && sent && status === "submitted" && <fieldset>
       <legend>{t("rate")}</legend>
       <div className="grid grid-cols-5 gap-1">{[1,2,3,4,5].map(rating =>
-        <LoadingButton actionKey={`rate:${id}:${rating}`} className="px-1" key={rating} onClick={() => {
-          if (confirm("★ " + rating + "/5 · " + t("rateConfirm"))) action("rate", {id, rating}, `rate:${id}:${rating}`);
+        <LoadingButton actionKey={`rate:${id}:${rating}`} className="px-1" key={rating} disabled={!m.photo_revision} onClick={() => {
+          if (confirm("★ " + rating + "/5 · " + t("rateConfirm"))) {
+            action("rate", {id, rating, photo_revision: m.photo_revision}, `rate:${id}:${rating}`);
+          }
         }}>{rating} ★</LoadingButton>)}</div>
     </fieldset>}
   </article>;
