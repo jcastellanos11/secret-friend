@@ -14,13 +14,13 @@ from .clock import utc_now
 from .game import turn
 from .moderation import image
 from .notifications import notify
-from .photos import read_image
+from .photos import EvidenceImages, read_evidence
 from .tables import compensation_missions as items
 
 router = APIRouter(prefix="/api")
 
 
-def submit_photo(item_id, pool, identity, now, jpeg=None, *, replacing=False):
+def submit_photo(item_id, pool, identity, now, images=None, *, replacing=False):
     started = monotonic()
     with turn(pool, identity, now) as (db, room, me, day):
         status = "submitted" if replacing else "offered"
@@ -36,17 +36,19 @@ def submit_photo(item_id, pool, identity, now, jpeg=None, *, replacing=False):
             if not db.scalar(select(items.c.id).where(items.c.id == item.id, items.c.jpeg.is_not(None),
                              items.c.id.not_in(compensation.pending_reports(room.id)))):
                 raise HTTPException(409, "mission_blocked")
-            if jpeg is not None:
+            if images is not None:
                 # Rotate the review reference so an evaluation of the old photo cannot score the replacement.
-                db.execute(items.update().where(items.c.id == item.id).values(jpeg=jpeg, review_id=uuid4().hex))
+                db.execute(items.update().where(items.c.id == item.id).values(jpeg=images.jpeg,
+                    thumbnail=images.thumbnail, image_version=uuid4().hex, review_id=uuid4().hex))
             return
-        if jpeg is None:
+        if images is None:
             return
         reviewers = sorted(scoring.active_ids(db, room) - {me.id})
         review_id = uuid4().hex if reviewers else None
         reviewer = choice(reviewers) if reviewers else None
         db.execute(items.update().where(items.c.id == item.id).values(
-            status="submitted", jpeg=jpeg, reviewer=reviewer, review_id=review_id,
+            status="submitted", jpeg=images.jpeg, thumbnail=images.thumbnail, image_version=uuid4().hex,
+            reviewer=reviewer, review_id=review_id,
             review_deadline=min(now + compensation.REVIEW_WINDOW, scoring.cutoff(room, room.days))))
         if reviewer:
             notify(db, room.id, reviewer, "compensation_review", review_id, now)
@@ -57,26 +59,26 @@ def submit_photo(item_id, pool, identity, now, jpeg=None, *, replacing=False):
 async def read_compensation_photo(item_id: s.MissionId, request: Request, identity=Depends(room_session),
                                   now: datetime = Depends(utc_now), pool: Engine = Depends(engine)):
     await run_in_threadpool(submit_photo, item_id, pool, identity, now)
-    return await read_image(request)
+    return await read_evidence(request)
 
 
 @router.post("/compensation-evidence/{item_id}", status_code=204)
-def upload(item_id: s.MissionId, jpeg: bytes = Depends(read_compensation_photo),
+def upload(item_id: s.MissionId, images: EvidenceImages = Depends(read_compensation_photo),
            identity=Depends(room_session), now: datetime = Depends(utc_now, use_cache=False),
            pool: Engine = Depends(engine)):
-    submit_photo(item_id, pool, identity, now, jpeg)
+    submit_photo(item_id, pool, identity, now, images)
 
 
 async def read_replacement(item_id: s.MissionId, request: Request, identity=Depends(room_session),
                            now: datetime = Depends(utc_now), pool: Engine = Depends(engine)):
     await run_in_threadpool(submit_photo, item_id, pool, identity, now, replacing=True)
-    return await read_image(request)
+    return await read_evidence(request)
 
 
 @router.post("/compensation-evidence/{item_id}/replace", status_code=204)
-def replace_photo(item_id: s.MissionId, jpeg: bytes = Depends(read_replacement), identity=Depends(room_session),
+def replace_photo(item_id: s.MissionId, images: EvidenceImages = Depends(read_replacement), identity=Depends(room_session),
                   now: datetime = Depends(utc_now, use_cache=False), pool: Engine = Depends(engine)):
-    submit_photo(item_id, pool, identity, now, jpeg, replacing=True)
+    submit_photo(item_id, pool, identity, now, images, replacing=True)
 
 
 @router.get("/compensation-evidence/{photo_id}")

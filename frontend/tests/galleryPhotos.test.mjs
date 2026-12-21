@@ -70,7 +70,7 @@ test("private gallery cache downloads lazily, reuses adjacent preloads and evict
   await assert.rejects(cache.get("1"), /not_found/);
 });
 
-test("returning to a loaded 27-photo day reuses grid and carousel bytes after metadata refresh", async () => {
+test("returning to a loaded 27-photo day reuses thumbnail and full-image bytes after metadata refresh", async () => {
   const downloads = [];
   const cache = createGalleryCache(async id => {
     downloads.push(id);
@@ -79,18 +79,38 @@ test("returning to a loaded 27-photo day reuses grid and carousel bytes after me
   const day1 = Array.from({length: 27}, (_, index) => `one-${index}`);
   const day2 = Array.from({length: 27}, (_, index) => `two-${index}`);
   cache.retain([...day1, ...day2]);
-  await Promise.all(day1.map(cache.get));
-  await Promise.all(day2.map(cache.get));
-  cache.retain([...day2, ...day1]); // Refreshed metadata contains the same image IDs.
-  const grid = await Promise.all(day1.map(cache.get));
+  const first = await Promise.all(day1.map(id => cache.get(id, "thumbnail")));
+  await Promise.all(day2.map(id => cache.get(id, "thumbnail")));
   const detail = await cache.get(day1[15]);
-  assert.equal(detail, grid[15]);
-  assert.equal(downloads.length, 54);
+  cache.retain([...day2, ...day1]); // Refreshed metadata contains the same image IDs.
+  const grid = await Promise.all(day1.map(id => cache.get(id, "thumbnail")));
+  assert.equal(first[15], grid[15]);
+  assert.equal(await cache.get(day1[15]), detail);
+  assert.equal(downloads.length, 55);
 
   const replacement = "replacement";
   cache.retain([...day1.slice(1), ...day2, replacement]);
   await assert.rejects(cache.get(day1[0]), /not_found/);
   assert.equal(await cache.get(day1[15]), detail);
   await cache.get(replacement);
-  assert.deepEqual(downloads.slice(54), [replacement]);
+  assert.deepEqual(downloads.slice(55), [replacement]);
+});
+
+test("thumbnail browsing defers full images and changes invalidate both cached variants", async () => {
+  const calls = [];
+  const cache = createGalleryCache(async (id, _, variant) => {
+    calls.push([id, variant]);
+    return new Response(variant);
+  });
+  cache.retain([{id: "a", image_version: "first"}, {id: "b"}]);
+  await Promise.all([cache.get("a", "thumbnail"), cache.get("b", "thumbnail")]);
+  assert.deepEqual(calls, [["a", "thumbnail"], ["b", "thumbnail"]]);
+  await cache.get("a");
+  cache.cancelPending();
+  cache.retain([{id: "a", image_version: "first"}, {id: "b"}]);
+  await Promise.all([cache.get("a"), cache.get("a", "thumbnail")]);
+  assert.equal(calls.length, 3);
+  cache.retain([{id: "a", image_version: "second"}, {id: "b"}]);
+  await Promise.all([cache.get("a"), cache.get("a", "thumbnail"), cache.get("b", "thumbnail")]);
+  assert.deepEqual(calls.slice(3), [["a", "full"], ["a", "thumbnail"]]);
 });

@@ -85,7 +85,7 @@ function App() {
 
   async function openRoom(id: string, target?: View) {
     setRoomRefresh(value => value + 1);
-    const room = await request<Dashboard>("me", undefined, restoreSession(), id);
+    const room = await request<Dashboard>("me?include_gallery=false", undefined, restoreSession(), id);
     if (target) go(target);
     else if (page !== "room" || id !== roomId) setView(room.play ? "dashboard" : "event");
     setData(room);

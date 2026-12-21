@@ -92,6 +92,7 @@ const labels: Record<string, [string, string, string]> = {
   accountSettings: ["Account settings", "Ajustes de la cuenta", "Hesap ayarları"],
   gallery: ["Daily gallery", "Galería diaria", "Günlük galeri"],
   galleryHelp: ["Photos appear after the day they were submitted closes.", "Las fotos aparecen cuando termina el día en que se enviaron.", "Fotoğraflar gönderildikleri oyun günü sona erince görünür."],
+  galleryTab: ["Gallery", "Galería", "Galeri"],
   photoCarousel: ["Photo carousel", "Carrusel de fotos", "Fotoğraf karuseli"],
   previousPhoto: ["Previous photo", "Foto anterior", "Önceki fotoğraf"],
   nextPhoto: ["Next photo", "Foto siguiente", "Sonraki fotoğraf"],

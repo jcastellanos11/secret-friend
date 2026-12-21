@@ -176,7 +176,7 @@ def advance(db, room, now):
         db.execute(meeting_photos.delete().where(meeting_photos.c.room_id == room.id))
         db.execute(compensation_missions.update().where(
             compensation_missions.c.room_id == room.id, compensation_missions.c.jpeg.is_not(None)
-        ).values(jpeg=None))
+        ).values(jpeg=None, thumbnail=None, image_version=None))
     return 0
 
 

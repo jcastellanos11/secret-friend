@@ -111,6 +111,11 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 - Read-only gallery, image and inbox requests use a consistent authorization snapshot without taking gameplay row locks. Dashboard reads reuse mission and note data, moderation loads report content in batches, and rollover inserts compensation, notifications and daily score events in batches.
 - The 20-player SQLite benchmark measured 32 → 21 SQL statements for a warm player dashboard, 43 → 24 for a host with eight pending reports, and 142 → 34 on the first request after rollover. PostgreSQL lock and concurrency verification remains pending because local socket access was blocked.
 
+## P6.2 — Gallery isolation and photo optimization
+
+- The Gallery tab owns its feed and image requests. The grid loads private thumbnails and the carousel loads the selected full image. Revision `0012_gallery_thumbnails` adds nullable storage fields. The optional maintenance pass defaults to preview and backs up original JPEGs before replacing them.
+- Verified with 28 targeted SQLite tests, 18 frontend tests, the production build and offline PostgreSQL migration rendering. Live migration and hosted image sizes remain unverified.
+
 ## Minimal implementation design (proposed)
 
 Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/auth, missions, scoring/settlement, moderation and results. No generic game engine.

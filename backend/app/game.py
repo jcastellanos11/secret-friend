@@ -14,7 +14,7 @@ from . import compensation, schemas as s, scoring
 from .auth import authenticate, authenticate_read, engine, read_snapshot, room_session
 from .clock import utc_now
 from .catalog import CATALOG
-from .photos import read_image, revision
+from .photos import EvidenceImages, read_evidence, revision
 from .notifications import notify, notify_recipient
 from .finale import final_view
 from .second_reviews import REVIEW_WINDOW, definitive_rating, review_rows
@@ -124,7 +124,7 @@ def compensation_view(db, room, me, day, now):
                                                        prompt=r.prompt) for r in reviews])
 
 
-def play_view(db, room, me, now, incoming_pair, outgoing_pair):
+def play_view(db, room, me, now, incoming_pair, outgoing_pair, *, include_gallery=True):
     day = scoring.advance(db, room, now)
     incoming = incoming_pair.giver if incoming_pair else None
     incoming_suspended = incoming_pair.suspended if incoming_pair else False
@@ -146,7 +146,7 @@ def play_view(db, room, me, now, incoming_pair, outgoing_pair):
         **compensation_view(db, room, me, day, now),
         **notes_view(db, room, me, incoming, day),
         finale=final_view(db, room, me, now) if not day else None,
-        gallery=gallery(db, room, now), cases=review(db, room, me), hidden_photos=sorted(hidden),
+        gallery=gallery(db, room, now) if include_gallery else [], cases=review(db, room, me), hidden_photos=sorted(hidden),
         warnings=list(db.scalars(select(reports.c.reason).where(
             reports.c.room_id == room.id, reports.c.subject == me.id, reports.c.action == "warn"))),
         day=day, cutoff=scoring.cutoff(room, day or room.days),
@@ -268,7 +268,7 @@ def rate(body: s.EvidenceRating, identity=Depends(room_session), now: datetime =
         notify(db, room.id, m.recipient, "mission_rated", m.id, now)
 
 
-def check_upload(pool, identity, mid, now, jpeg=None, *, replacing=False):
+def check_upload(pool, identity, mid, now, images=None, *, replacing=False):
     started = monotonic()
     with turn(pool, identity, now) as (db, room, me, day):
         m = private_mission(db, room, me, mid, "receiver")
@@ -280,14 +280,16 @@ def check_upload(pool, identity, mid, now, jpeg=None, *, replacing=False):
                                  .with_only_columns(evidence.c.photo_id))
             if m.suspended or not photo_id:
                 raise HTTPException(409, "mission_blocked")
-            if jpeg is not None:
+            if images is not None:
                 db.execute(evidence.update().where(evidence.c.mission_id == m.id)
-                           .values(jpeg=jpeg, photo_id=uuid4().hex))
+                           .values(jpeg=images.jpeg, thumbnail=images.thumbnail,
+                                   photo_id=uuid4().hex, image_version=uuid4().hex))
                 remove_photo_interactions(db, room.id, photo_id)
             return
         require(m, "accepted")
-        if jpeg is not None:
-            db.execute(evidence.insert().values(mission_id=m.id, photo_id=uuid4().hex, jpeg=jpeg))
+        if images is not None:
+            db.execute(evidence.insert().values(mission_id=m.id, photo_id=uuid4().hex,
+                jpeg=images.jpeg, thumbnail=images.thumbnail, image_version=uuid4().hex))
             db.execute(missions.update().where(missions.c.id == m.id).values(
                 status="submitted", submitted_at=now))
             notify(db, room.id, m.giver, "mission_completed", m.id, now)
@@ -296,26 +298,26 @@ def check_upload(pool, identity, mid, now, jpeg=None, *, replacing=False):
 async def read_photo(mid: s.MissionId, request: Request, identity=Depends(room_session),
                  now: datetime = Depends(utc_now), pool: Engine = Depends(engine)):
     await run_in_threadpool(check_upload, pool, identity, mid, now)
-    return await read_image(request)
+    return await read_evidence(request)
 
 
 @router.post("/evidence/{mid}", status_code=204)
-def upload(mid: s.MissionId, jpeg: bytes = Depends(read_photo), identity=Depends(room_session),
+def upload(mid: s.MissionId, images: EvidenceImages = Depends(read_photo), identity=Depends(room_session),
            now: datetime = Depends(utc_now, use_cache=False), pool: Engine = Depends(engine)):
     # Read and decode outside the lock, then check the fresh time and state again.
-    check_upload(pool, identity, mid, now, jpeg)
+    check_upload(pool, identity, mid, now, images)
 
 
 async def read_replacement(mid: s.MissionId, request: Request, identity=Depends(room_session),
                            now: datetime = Depends(utc_now), pool: Engine = Depends(engine)):
     await run_in_threadpool(check_upload, pool, identity, mid, now, replacing=True)
-    return await read_image(request)
+    return await read_evidence(request)
 
 
 @router.post("/evidence/{mid}/replace", status_code=204)
-def replace_photo(mid: s.MissionId, jpeg: bytes = Depends(read_replacement), identity=Depends(room_session),
+def replace_photo(mid: s.MissionId, images: EvidenceImages = Depends(read_replacement), identity=Depends(room_session),
                   now: datetime = Depends(utc_now, use_cache=False), pool: Engine = Depends(engine)):
-    check_upload(pool, identity, mid, now, jpeg, replacing=True)
+    check_upload(pool, identity, mid, now, images, replacing=True)
 
 
 @router.get("/evidence/{mid}", response_class=Response)

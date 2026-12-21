@@ -141,6 +141,7 @@ const tabs = [
   ["notes", "notesTab", "M3 5h18v14H3ZM3 6l9 7 9-7"],
   ["missions", "missions", "M8 4H4v17h16V4h-4M8 2h8v5H8Zm0 12 3 3 5-6"],
   ["event", "event", "M3 5h18v16H3ZM3 10h18M8 3v4m8-4v4M8 15h2m4 0h2"],
+  ["gallery", "galleryTab", "M3 4h18v16H3ZM3 16l5-5 4 4 3-3 6 6M15 8h.01"],
 ] as const;
 
 export function Room({ roomId, roomRefresh, data, action, username, view, go, rotate, logout, back }: {
@@ -150,7 +151,8 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
   const { members, state, settings, play } = data;
   const token = restoreSession();
   const [gallerySessionChanged, setGallerySessionChanged] = useState(false);
-  const galleryCache = useMemo(() => createGalleryCache((id, signal) => fetch(apiUrl("/api/gallery/" + id), {
+  const galleryCache = useMemo(() => createGalleryCache((id, signal, variant) => fetch(apiUrl("/api/gallery/" + id +
+    (variant === "thumbnail" ? "/thumbnail" : "")), {
     headers: {Authorization: "Bearer " + token, "X-Room-Id": roomId},
     cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
   })), [roomId, token]);
@@ -167,11 +169,10 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
       galleryCache.retain([]);
     };
   }, [galleryCache, token]);
-  const galleryPhotos = play?.gallery;
   const albumExpired = play?.finale?.album_open === false;
   useEffect(() => {
-    galleryCache.retain(albumExpired ? [] : galleryPhotos?.map(photo => photo.id) ?? []);
-  }, [galleryCache, galleryPhotos, albumExpired]);
+    if (albumExpired) galleryCache.retain([]);
+  }, [galleryCache, albumExpired]);
   const self = members.find(p => p.id === data.me)!;
   const lobby = state === "lobby";
   const ready = members.length >= 4 && members.some(p => p.role === "moderator");
@@ -180,7 +181,7 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
     {view === "notes" && play && <Confetti />}
     <nav className="game-nav" aria-label={t("gameNav")}>
       {tabs.map(([target, label, path]) => <button key={target}
-        aria-current={active === target ? "page" : undefined} onClick={() => go(target)}>
+        aria-current={active === target ? "page" : undefined} disabled={target === "gallery" && !play} onClick={() => go(target)}>
         <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none"
           stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
           <path d={path} />
@@ -236,12 +237,13 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
       <button className="plain self-start" onClick={() => go("dashboard")}>← {t("dashboard")}</button>
       {view === "results" && play?.finale?.standings &&
         <FinalePanel finale={play.finale} data={data} action={action} roomId={roomId} />}
-      {view === "album" && play && !gallerySessionChanged && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache}
+      {view === "album" && play && !gallerySessionChanged && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache} roomRefresh={roomRefresh}
         nickname={self.nickname} album timezone={settings.timezone} />}
+    </> : view === "gallery" ? <>
+      {play && !gallerySessionChanged && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache} roomRefresh={roomRefresh}
+        nickname={self.nickname} album={false} timezone={settings.timezone} />}
     </> : view !== "event" ? <>
       <Game key={play?.day} roomRefresh={roomRefresh} data={data} view={view} go={go} roomId={roomId} action={action} />
-      {view === "dashboard" && play && !gallerySessionChanged && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache}
-        nickname={self.nickname} album={false} timezone={settings.timezone} />}
     </> : <>
         <h1>{t(play ? "event" : state)}</h1>
         {play?.finale?.voting && <FinalePanel finale={play.finale} data={data} action={action} roomId={roomId} />}

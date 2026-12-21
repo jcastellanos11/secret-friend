@@ -119,7 +119,7 @@ def test_evidence_and_mixed_limit(client, pair):
         photo = client.get(url, headers=headers(giver))
         assert photo.headers["cache-control"] == "no-store"
         assert b"private" not in photo.content
-        assert Image.open(BytesIO(photo.content)).width == 1600
+        assert Image.open(BytesIO(photo.content)).width == 1200
         assert not play(client, giver)["next_attempt"]
         assert post(client, giver, "missions", day=1, attempt=4, custom="again").status_code == 409
         assert rate_photo(client, recipient, mid, 5).status_code == 404
@@ -166,9 +166,12 @@ def test_evidence_replacement_is_atomic_and_preserves_deadlines(client, pair, po
     new_photo = client.get(path, headers=headers(giver)).content
     assert new_photo != old_photo and b"private" not in new_photo
     assert client.get("/api/gallery/" + old_id, headers=headers(outsider)).status_code == 404
+    assert client.get("/api/gallery/" + old_id + "/thumbnail", headers=headers(outsider)).status_code == 404
     published, = play(client, outsider)["gallery"]
     assert published["day"] == 1 and published["id"] != old_id
     assert client.get("/api/gallery/" + published["id"], headers=headers(outsider)).content == new_photo
+    preview = client.get("/api/gallery/" + published["id"] + "/thumbnail", headers=headers(outsider))
+    assert Image.open(BytesIO(preview.content)).getpixel((1, 1))[0] > 200
     stale = post(client, giver, "rate", id=mid, rating=5, photo_revision=original["photo_revision"])
     assert stale.status_code == 409 and stale.json()["detail"] == "photo_changed"
     assert post(client, giver, "rate", id=mid, rating=5).status_code == 409
@@ -212,15 +215,15 @@ def test_evidence_rating_during_upload_preserves_original(client, pair, monkeypa
     submit(client, recipient, mid)
     path = "/api/evidence/" + mid
     original = client.get(path, headers=headers(giver)).content
-    read_image = game.read_image
+    read_evidence = game.read_evidence
 
     async def evaluate_during_upload(request):
-        jpeg = await read_image(request)
+        images = await read_evidence(request)
         response = await run_in_threadpool(rate_photo, client, giver, mid, 5)
         assert response.status_code == 204
-        return jpeg
+        return images
 
-    monkeypatch.setattr(game, "read_image", evaluate_during_upload)
+    monkeypatch.setattr(game, "read_evidence", evaluate_during_upload)
     response = client.post(path + "/replace", headers=headers(recipient), content=jpeg("red"))
     assert response.status_code == 409
     assert client.get(path, headers=headers(giver)).content == original
@@ -349,19 +352,26 @@ def test_gallery_release_privacy_and_removal(client, pair, pool):
     at(2, 20)
     assert not play(client, host)["gallery"]
     assert client.get(path, headers=headers(host)).status_code == 404
+    assert client.get(path + "/thumbnail", headers=headers(host)).status_code == 404
     at(2, 21)
     row, = play(client, host)["gallery"]
     assert row == dict(id=pid, day=1, avatar="🦊", nickname=me(client, giver)["recipient"]["nickname"])
     assert pid != mid and client.get(path, headers=headers(host)).status_code == 200
+    preview = client.get(path + "/thumbnail", headers=headers(host))
+    assert preview.status_code == 200 and preview.headers["cache-control"] == "no-store"
+    assert Image.open(BytesIO(preview.content)).width == 400 and b"private" not in preview.content
+    assert client.get(path + "/thumbnail").status_code == 401
     assert client.get("/api/gallery", headers={"X-Room-Id": host["room_id"]}).status_code == 401
     other = post(client, host, "rooms", **profile(1), settings=SETTINGS | {"start_date": "2030-01-05"}).json()
     assert client.get(path, headers=headers(host | other)).status_code == 404
+    assert client.get(path + "/thumbnail", headers=headers(host | other)).status_code == 404
     assert client.get("/api/gallery", headers=headers(host | other)).json() == []
     assert post(client, host | other, "reports", kind="photo", ref=pid).status_code == 404
     at(3, 21)
     assert play(client, giver)["gallery"] == [row]
     assert post(client, giver, "reports", kind="photo", ref=pid).status_code == 204
     assert client.get(path, headers=headers(host)).status_code == 404
+    assert client.get(path + "/thumbnail", headers=headers(host)).status_code == 404
     assert client.get("/api/gallery", headers=headers(host)).json() == []
     case, = play(client, host)["cases"]
     review = "/api/reports/" + case["id"]
@@ -372,6 +382,71 @@ def test_gallery_release_privacy_and_removal(client, pair, pool):
     assert not play(client, host)["gallery"]
     with pool.connect() as db:
         assert not db.scalar(select(evidence.c.photo_id))
+
+
+def test_home_can_skip_gallery_query(client, pair, monkeypatch):
+    def fail(*args, **kwargs):
+        pytest.fail("Home should not query the gallery")
+
+    monkeypatch.setattr("app.game.gallery", fail)
+    response = client.get("/api/me?include_gallery=false", headers=headers(pair[0]))
+    assert response.status_code == 200 and response.json()["play"]["gallery"] == []
+
+
+def test_gallery_maintenance_backs_up_legacy_bytes_and_preserves_photo_references(client, pair, pool, tmp_path, monkeypatch):
+    from app.optimize_gallery import optimize, private_backup_directory
+    from app.tables import evidence, gallery_comments, gallery_reactions
+
+    giver, recipient, viewer = pair
+    mid = offer(client, giver)
+    submit(client, recipient, mid)
+    original = jpeg("red")
+    with pool.begin() as db:
+        pid = db.scalar(select(evidence.c.photo_id).where(evidence.c.mission_id == mid))
+        db.execute(evidence.update().where(evidence.c.mission_id == mid)
+                   .values(jpeg=original, thumbnail=None, image_version=None))
+    at(2, 21)
+    path = "/api/gallery/" + pid
+    assert Image.open(BytesIO(client.get(path + "/thumbnail", headers=headers(viewer)).content)).width == 400
+    assert post(client, viewer, "gallery/react", id=pid, reaction="heart").status_code == 200
+    assert post(client, viewer, "gallery/comment", id=pid, body="Nice photo").status_code == 200
+    with pool.connect() as db:
+        original_rows = [db.execute(select(table)).all() for table in (gallery_reactions, gallery_comments, score_events)]
+    report = optimize(pool, "preview", batch_size=1)
+    assert report["needs_thumbnail"] == 1 and report["potential_savings_bytes"] > 0
+    with monkeypatch.context() as patch:
+        patch.setattr("app.optimize_gallery.sanitize", lambda value: value + b"larger")
+        unhelpful = optimize(pool, "preview", batch_size=1)
+        assert unhelpful["no_compression_benefit"] == 1 and unhelpful["potential_savings_bytes"] == 0
+    with pool.connect() as db:
+        assert db.scalar(select(evidence.c.thumbnail)) is None
+        assert db.scalar(select(evidence.c.jpeg)) == original
+    with pytest.raises(ValueError, match="backup directory"):
+        optimize(pool, "apply", batch_size=1)
+
+    backup_path = tmp_path / "backups"
+    backup_path.mkdir(mode=0o700)
+    with private_backup_directory(backup_path) as backup:
+        assert optimize(pool, "apply", batch_size=1, backup_dir=backup)["updated"] == 1
+        assert optimize(pool, "apply", batch_size=1, backup_dir=backup)["updated"] == 0
+    saved, = backup_path.iterdir()
+    assert saved.read_bytes() == original and saved.stat().st_mode & 0o777 == 0o600
+    check = optimize(pool, "verify", batch_size=1)
+    assert check["already_processed"] == 1 and check["needs_thumbnail"] == check["invalid"] == 0
+    photo, = client.get("/api/gallery/feed", headers=headers(viewer)).json()
+    assert photo["id"] == pid and photo["image_version"] and photo["reaction"] == "heart"
+    with pool.connect() as db:
+        assert [db.execute(select(table)).all() for table in (gallery_reactions, gallery_comments, score_events)] == original_rows
+
+
+def test_photo_upload_never_upscales():
+    from app.photos import evidence_images
+
+    source = BytesIO()
+    Image.new("RGB", (101, 67)).save(source, "PNG")
+    images = evidence_images(source.getvalue())
+    assert Image.open(BytesIO(images.jpeg)).size == (101, 67)
+    assert Image.open(BytesIO(images.thumbnail)).size == (101, 67)
 
 
 def test_protected_report_and_warning(client, pair):
@@ -1200,13 +1275,22 @@ def test_compensation_report_blocks_photo_and_removes_unrated_reward(client, pai
     for member in (giver, recipient, reviewer):
         assert client.get("/api/gallery", headers=headers(member)).json() == [photo]
         assert client.get(path, headers=headers(member)).status_code == 200
+        thumb = client.get(path + "/thumbnail", headers=headers(member))
+        assert thumb.status_code == 200 and Image.open(BytesIO(thumb.content)).width == 400
     assert client.get("/api/compensation-evidence/" + review["id"], headers=headers(giver)).status_code == 404
     assert post(client, giver, "reports", kind="photo", ref=photo["id"]).status_code == 204
     assert client.get(path, headers=headers(reviewer)).status_code == 404
+    assert client.get(path + "/thumbnail", headers=headers(reviewer)).status_code == 404
     assert client.get("/api/gallery", headers=headers(recipient)).json() == []
     assert client.get("/api/compensation-evidence/" + review["id"], headers=headers(reviewer)).status_code == 404
     assert post(client, reviewer, "compensation-evaluate", id=review["id"], rating=5).status_code == 404
     assert post(client, recipient, "withdraw", id=mission["id"]).status_code == 204
+    from app.tables import compensation_missions
+
+    with pool.connect() as db:
+        retained = db.execute(select(compensation_missions.c.jpeg, compensation_missions.c.thumbnail).where(
+            compensation_missions.c.id == mission["id"])).one()
+        assert retained == (None, None)
     run(pool, at(6, 17))
     audit = client.get("/api/score-history", headers=headers(recipient)).json()
     assert all(not event["action"].startswith("compensation_") for event in audit["entries"])
@@ -1360,7 +1444,7 @@ def test_gallery_reactions_and_comments_keep_authors_private(client, pair, pool)
     assert post(client, viewer, "gallery/delete-comment", id=original["id"]).json()["comments"] == []
     posted, = post(client, uploader, "gallery/comment", id=pid, body="👍" * 300).json()["comments"]
     entry, = client.get("/api/gallery/feed", headers=headers(viewer)).json()
-    assert set(entry) == {"id", "day", "nickname", "avatar", "counts", "reaction", "comments"}
+    assert set(entry) == {"id", "day", "nickname", "avatar", "counts", "reaction", "comments", "image_version"}
     assert entry["counts"] == {"laugh": 1} and entry["reaction"] is None
     assert entry["comments"] == [posted | {"own": False}]
     author = me(client, uploader)["me"]

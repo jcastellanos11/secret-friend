@@ -123,6 +123,8 @@ evidence = sa.Table(
     sa.Column("mission_id", sa.String(32), sa.ForeignKey("missions.id"), primary_key=True),
     sa.Column("photo_id", sa.String(32)),
     sa.Column("jpeg", sa.LargeBinary, nullable=False),
+    sa.Column("thumbnail", sa.LargeBinary),
+    sa.Column("image_version", sa.String(32)),
 )
 
 score_events = sa.Table(
@@ -255,6 +257,8 @@ compensation_missions = sa.Table(
     sa.Column("prompt", sa.JSON, nullable=False),
     sa.Column("status", sa.String(12), nullable=False),
     sa.Column("jpeg", sa.LargeBinary),
+    sa.Column("thumbnail", sa.LargeBinary),
+    sa.Column("image_version", sa.String(32)),
     sa.Column("review_id", sa.String(32), unique=True),
     sa.Column("reviewer", sa.String(32)),
     sa.Column("review_deadline", sa.DateTime(timezone=True)),

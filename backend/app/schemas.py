@@ -271,7 +271,7 @@ class GalleryInteractions(BaseModel):
 
 
 class GalleryEntry(GalleryPhoto, GalleryInteractions):
-    pass
+    image_version: str | None = None
 
 
 class Ballot(Input):

@@ -18,7 +18,7 @@ python -m alembic upgrade head
 python -m alembic current
 ```
 
-Use the project Python environment with `requirements.txt` installed. The expected revision is `0011_gallery_social`. Apply migrations once before starting the service. On an existing database this revision adds gallery interactions and extends the report-kind constraint to allow comment reports. Use the migration command alone to initialize the database. Local fixtures and test databases belong in their own environments.
+Use the project Python environment with `requirements.txt` installed. The expected revision is `0012_gallery_thumbnails`. Apply migrations once before starting the service. The thumbnail migration adds nullable fields without rewriting existing evidence. Use the migration command alone to initialize a new database. Local fixtures and test databases belong in their own environments.
 
 ## 2. Configure Render
 
@@ -43,7 +43,7 @@ Connect the repository with root directory `frontend`, build command `npm ci && 
 
 ## 4. Photos and scheduled cleanup
 
-The current persistent storage is PostgreSQL JPEG bytes in `evidence` and `meeting_photos`. FastAPI limits uploads to 5 MB and 24 megapixels, accepts still JPEG/PNG/WebP images, and re-encodes metadata-free JPEGs at up to 1600 px. Reads check room membership plus pair, gallery or review permissions, with non-cacheable responses. The existing store can support a controlled smoke test. Long-term production storage is pending because bytes count against database and backup capacity, and aggregate upload quotas are absent.
+The current persistent storage is PostgreSQL JPEG bytes in `evidence`, `compensation_missions` and `meeting_photos`. FastAPI limits uploads to 5 MB and 24 megapixels, accepts still JPEG/PNG/WebP images, and re-encodes metadata-free JPEGs at up to 1200 px. Mission evidence also stores private 400 px thumbnails. Reads check room membership plus pair, gallery or review permissions, with non-cacheable responses. The [gallery maintenance procedure](ops/gallery-image-optimization.md) previews and optionally processes legacy mission photos. Long-term production storage is pending because bytes count against database and backup capacity, and aggregate upload quotas are absent.
 
 No cloud adapter exists. For production, use a private R2 bucket with bucket-scoped read/write credentials. The smallest integration keeps the existing FastAPI photo endpoints and checks, stores the sanitized bytes under opaque object keys, and stores only those keys in PostgreSQL. Make removal and expiry revoke reads immediately and persist retryable object deletes. Reconcile orphaned uploads after failed database writes. Keep bucket public access disabled. Use the application's scheduled-reveal deadline for retention. Object-age lifecycle rules alone cannot enforce that deadline. No bucket variables are required by the current application. [R2 S3 API](https://developers.cloudflare.com/r2/get-started/s3/) · [R2 lifecycle behavior](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
 

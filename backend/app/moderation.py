@@ -5,11 +5,12 @@ import re
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import Engine, case, func, select, tuple_
+from sqlalchemy import Engine, case, func, select, true, tuple_
 
 from . import compensation, schemas as s, scoring
 from .auth import authenticate, authenticate_read, engine, read_snapshot, room_session
 from .clock import utc_now
+from .photos import thumbnail
 from .second_reviews import settle_reviews
 from .tables import compensation_missions as compensation_items
 from .tables import (accounts, assignments, evidence, gallery_comments, gallery_reactions,
@@ -69,7 +70,7 @@ def meetings(room):
         meeting_photos.c.id.not_in(pending))
 
 
-def gallery(db, room, now):
+def gallery(db, room, now, *, include_versions=False):
     if now >= scoring.expires(room):
         return []
     day = closed_day(room, now)
@@ -79,29 +80,49 @@ def gallery(db, room, now):
                            for number in range(1, day + 1)])
         query = published(room, day).with_only_columns(
             evidence.c.photo_id.label("id"), photo_day.label("day"), players.c.nickname, players.c.avatar)
+        if include_versions:
+            query = query.add_columns(evidence.c.image_version)
         photos.extend(dict(row) for row in db.execute(query).mappings())
-        photos.extend(dict(id=compensation_gallery_id(p.id), day=p.day, nickname=p.nickname, avatar=p.avatar)
-                      for p in db.execute(published_compensation(room, day)))
+        compensation_query = published_compensation(room, day)
+        if include_versions:
+            compensation_query = compensation_query.add_columns(compensation_items.c.image_version)
+        for row in db.execute(compensation_query):
+            photo = dict(id=compensation_gallery_id(row.id), day=row.day, nickname=row.nickname, avatar=row.avatar)
+            if include_versions:
+                photo["image_version"] = row.image_version
+            photos.append(photo)
         photos.sort(key=lambda p: (p["day"], p["id"]))
     for p in db.execute(meetings(room).order_by(meeting_photos.c.id)):
         photos.append(dict(id=p.id, day=None, nickname=p.nickname, avatar=p.avatar))
     return photos
 
 
-def gallery_source(db, room, now, pid, *, with_bytes=False):
+def gallery_value(db, query, table, id_column, variant):
+    if variant == "full":
+        return db.scalar(query.with_only_columns(table.c.jpeg))
+    if variant == "thumbnail":
+        if table is meeting_photos:
+            return db.execute(query.with_only_columns(table.c.jpeg, true())).first()
+        return db.execute(query.with_only_columns(func.coalesce(table.c.thumbnail, table.c.jpeg),
+                                                  table.c.thumbnail.is_(None))).first()
+    return db.scalar(query.with_only_columns(id_column))
+
+
+def gallery_source(db, room, now, pid, *, variant="id"):
     if now >= scoring.expires(room):
         return None
     day = closed_day(room, now)
     if day:
-        column = evidence.c.jpeg if with_bytes else evidence.c.mission_id
-        if result := db.scalar(published(room, day).where(evidence.c.photo_id == pid).with_only_columns(column)):
+        query = published(room, day).where(evidence.c.photo_id == pid)
+        if result := gallery_value(db, query, evidence, evidence.c.mission_id, variant):
             return result
         if item := compensation_gallery_target(db, room, day, pid):
-            if not with_bytes:
+            if variant == "id":
                 return item.id
-            return db.scalar(select(compensation_items.c.jpeg).where(compensation_items.c.id == item.id))
-    column = meeting_photos.c.jpeg if with_bytes else meeting_photos.c.id
-    return db.scalar(meetings(room).with_only_columns(column).where(meeting_photos.c.id == pid))
+            query = select(compensation_items.c.id).where(compensation_items.c.id == item.id)
+            return gallery_value(db, query, compensation_items, compensation_items.c.id, variant)
+    query = meetings(room).where(meeting_photos.c.id == pid)
+    return gallery_value(db, query, meeting_photos, meeting_photos.c.id, variant)
 
 
 def queue(db, room, me, report_id=None):
@@ -175,8 +196,20 @@ def gallery_photo(pid: s.MissionId, identity=Depends(room_session), pool: Engine
                   now: datetime = Depends(utc_now)):
     with read_snapshot(pool) as db:
         room, _ = authenticate_read(db, identity)
-        data = gallery_source(db, room, now, pid, with_bytes=True)
+        data = gallery_source(db, room, now, pid, variant="full")
     return image(data)
+
+
+@router.get("/gallery/{pid}/thumbnail", response_class=Response)
+def gallery_thumbnail(pid: s.MissionId, identity=Depends(room_session), pool: Engine = Depends(engine),
+                      now: datetime = Depends(utc_now)):
+    with read_snapshot(pool) as db:
+        room, _ = authenticate_read(db, identity)
+        result = gallery_source(db, room, now, pid, variant="thumbnail")
+    if result is None or not result[0]:
+        raise HTTPException(404, "not_found")
+    data, needs_resize = result
+    return image(thumbnail(data) if needs_resize else data)
 
 
 @router.get("/reports/{rid}", response_class=Response)
@@ -272,7 +305,8 @@ def remove_photo(db, room, mid, now):
         compensation_items.c.room_id == room.id, compensation_items.c.id == mid)).first()
     if item:
         db.execute(compensation_items.update().where(compensation_items.c.id == mid).values(
-            jpeg=None, status="expired" if item.status == "submitted" else item.status))
+            jpeg=None, thumbnail=None, image_version=None,
+            status="expired" if item.status == "submitted" else item.status))
         remove_photo_interactions(db, room.id, compensation_gallery_id(mid))
         return
     if db.execute(meeting_photos.delete().where(

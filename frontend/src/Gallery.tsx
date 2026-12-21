@@ -4,7 +4,7 @@ import { request, restoreSession, type GalleryEntry, type GalleryInteractions, t
 import { ConfirmButton } from "./Confirmation";
 import { Dialog } from "./Dialog";
 import { localTime } from "./Finale";
-import { galleryIndex, gallerySwipe, type GalleryCache } from "./galleryPhotos";
+import { galleryIndex, gallerySwipe, type GalleryCache, type GalleryVariant } from "./galleryPhotos";
 import { Report, type Action } from "./Safety";
 import { LoadingButton, LoadingStatus, useSlowRequest } from "./Spinner";
 
@@ -16,28 +16,28 @@ function photoMessage(error: unknown) {
   return ["unauthorized", "forbidden", "not_found", "limited", "invalid"].includes(key) ? key : "unavailable";
 }
 
-function useGalleryImage(cache: GalleryCache, id?: string) {
-  const [image, setImage] = useState<{cache: GalleryCache; id: string; url?: string; error?: string}>();
+function useGalleryImage(cache: GalleryCache, variant: GalleryVariant, id?: string, version?: string | null) {
+  const [image, setImage] = useState<{cache: GalleryCache; id: string; version?: string | null; url?: string; error?: string}>();
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!id) return;
     let disposed = false;
     let objectUrl: string | undefined;
     setImage(undefined);
-    cache.get(id).then(blob => {
+    cache.get(id, variant).then(blob => {
       if (disposed) return;
       objectUrl = URL.createObjectURL(blob);
-      setImage({cache, id, url: objectUrl});
+      setImage({cache, id, version, url: objectUrl});
     }).catch(error => {
-      if (!disposed) setImage({cache, id, error: photoMessage(error)});
+      if (!disposed) setImage({cache, id, version, error: photoMessage(error)});
     });
     return () => {
       disposed = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [cache, id, retry]);
+  }, [cache, id, version, variant, retry]);
 
-  const current = image?.id === id && image?.cache === cache ? image : undefined;
+  const current = image?.id === id && image?.cache === cache && image.version === version ? image : undefined;
   return {url: current?.url, error: current?.error, reload: () => {
     setImage(undefined);
     setRetry(value => value + 1);
@@ -47,7 +47,7 @@ function useGalleryImage(cache: GalleryCache, id?: string) {
 function GalleryTile({photo, cache, open}: {photo: GalleryEntry; cache: GalleryCache; open: () => void}) {
   const tile = useRef<HTMLButtonElement>(null);
   const [near, setNear] = useState(false);
-  const {url, error} = useGalleryImage(cache, near ? photo.id : undefined);
+  const {url, error} = useGalleryImage(cache, "thumbnail", near ? photo.id : undefined, photo.image_version);
   useEffect(() => {
     if (!tile.current) return;
     if (typeof IntersectionObserver === "undefined") {
@@ -100,14 +100,14 @@ function Carousel({photos, startId, focus, cache, action, nickname, write}: {
   const index = Math.max(0, photos.findIndex(photo => photo.id === selected));
   const photo = photos[index];
   const id = photo.id;
-  const {url, error, reload} = useGalleryImage(cache, id);
+  const {url, error, reload} = useGalleryImage(cache, "full", id, photo.image_version);
   const slow = useSlowRequest(!url && !error);
   const previous = photos[index - 1]?.id;
   const next = photos[index + 1]?.id;
 
   useEffect(() => {
     if (url) for (const neighbor of [previous, next]) {
-      if (neighbor) void cache.get(neighbor).catch(() => {});
+      if (neighbor) void cache.get(neighbor, "thumbnail").catch(() => {});
     }
   }, [cache, url, previous, next]);
 
@@ -233,57 +233,41 @@ function PhotoSocial({photo, write, action}: {
   </div>;
 }
 
-export function Gallery({play, roomId, nickname, action, album, timezone, cache}: {
-  play: Play; roomId: string; nickname: string; action: Action; album: boolean; timezone: string; cache: GalleryCache;
+export function Gallery({play, roomId, nickname, action, album, timezone, cache, roomRefresh}: {
+  play: Play; roomId: string; nickname: string; action: Action; album: boolean; timezone: string;
+  cache: GalleryCache; roomRefresh: number;
 }) {
   const {finale} = play;
-  const base = play.gallery;
   const expired = finale?.album_open === false;
-  const section = useRef<HTMLElement>(null);
-  const [near, setNear] = useState(false);
-  const [snapshot, setSnapshot] = useState<{base: Play["gallery"]; cache: GalleryCache; photos: GalleryEntry[]}>();
+  const [snapshot, setSnapshot] = useState<{cache: GalleryCache; photos: GalleryEntry[]}>();
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [day, setDay] = useState<number | null>();
   const [detail, setDetail] = useState<{id: string; scrollTop: number}>();
   const detailFocus = useRef<HTMLElement>(null);
   const revision = useRef(0);
-  useEffect(() => {
-    if (!section.current || expired) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setNear(true);
-      return;
-    }
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        setNear(true);
-        observer.disconnect();
-      }
-    }, {rootMargin: "250px"});
-    observer.observe(section.current);
-    return () => observer.disconnect();
-  }, [expired]);
 
+  useEffect(() => () => cache.cancelPending(), [cache]);
   useEffect(() => {
-    if (!near || expired) return;
-    let disposed = false;
+    if (expired) return;
+    const controller = new AbortController();
     let pending = false;
     async function refresh() {
       if (document.hidden || pending) return;
       pending = true;
       const version = revision.current;
       try {
-        const photos = await request<GalleryEntry[]>("gallery/feed", undefined, restoreSession(), roomId);
-        if (disposed || version !== revision.current) return;
-        cache.retain(photos.map(photo => photo.id));
-        setSnapshot({base, cache, photos});
+        const photos = await request<GalleryEntry[]>("gallery/feed", undefined, restoreSession(), roomId, controller.signal);
+        if (controller.signal.aborted || version !== revision.current) return;
+        cache.retain(photos);
+        setSnapshot({cache, photos});
         setError("");
       } catch (error) {
-        if (disposed) return;
+        if (controller.signal.aborted) return;
         const key = photoMessage(error);
         if (key === "unauthorized" || key === "forbidden") {
           cache.retain([]);
-          setSnapshot({base, cache, photos: []});
+          setSnapshot({cache, photos: []});
         }
         setError(key);
       } finally {
@@ -294,11 +278,11 @@ export function Gallery({play, roomId, nickname, action, album, timezone, cache}
     const timer = window.setInterval(() => void refresh(), 30_000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
-      disposed = true;
+      controller.abort();
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [near, roomId, base, expired, cache, retry]);
+  }, [roomId, roomRefresh, expired, cache, retry]);
 
   async function write(path: string, body: object, photoId: string) {
     const result = await request<GalleryInteractions>("gallery/" + path, body, restoreSession(), roomId);
@@ -309,8 +293,7 @@ export function Gallery({play, roomId, nickname, action, album, timezone, cache}
   }
 
   const authorized = snapshot?.cache === cache ? snapshot : undefined;
-  const photos = authorized?.base === base ? authorized.photos : authorized?.photos.filter(
-    photo => base.some(entry => entry.id === photo.id)) ?? [];
+  const photos = authorized?.photos ?? [];
   const gallery = album ? photos : photos.filter(photo => photo.day !== null);
   const days = [...new Set(gallery.map(photo => photo.day))];
   const latest = [...days].reverse().find(day => day !== null);
@@ -328,7 +311,7 @@ export function Gallery({play, roomId, nickname, action, album, timezone, cache}
   }
 
   if (expired) return <p>{t("albumExpired")}</p>;
-  return <section className="panel" ref={section}>
+  return <section className="panel">
     <h2>{t(album ? "album" : "gallery")}</h2>
     {finale && <small>{t("albumUntil")} · {localTime(finale.expires, timezone)} · {timezone}</small>}
     {album && finale?.can_upload && <form onSubmit={event => {
@@ -346,7 +329,7 @@ export function Gallery({play, roomId, nickname, action, album, timezone, cache}
       <LoadingButton actionKey="meeting" className="primary">{t("addMeeting")}</LoadingButton>
     </form>}
     {error && <p role="status">{t(error)}{" "}<button type="button" onClick={() => setRetry(value => value + 1)}>{t("tryAgain")}</button></p>}
-    {!authorized && !error && near && <LoadingStatus />}
+    {!authorized && !error && <LoadingStatus />}
     {authorized && !days.length && !error && <small>{t(finale ? "emptyAlbum" : "galleryHelp")}</small>}
     <div className="gallery-days" role="group" aria-label={t("day")}>
       {days.map(day => <button type="button" key={day ?? "meeting"} aria-pressed={selected === day} onClick={() => setDay(day)}>

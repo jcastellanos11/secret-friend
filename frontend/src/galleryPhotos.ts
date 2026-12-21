@@ -45,8 +45,11 @@ export async function loadGalleryPhoto(load: () => Promise<Response>, signal: Ab
 }
 
 // One in-memory cache per authenticated Room. Every response remains private and no-store.
-export function createGalleryCache(fetchPhoto: (id: string, signal: AbortSignal) => Promise<Response>) {
-  let allowed = new Set<string>();
+export type GalleryVariant = "full" | "thumbnail";
+type GalleryPhotoVersion = {id: string; image_version?: string | null};
+
+export function createGalleryCache(fetchPhoto: (id: string, signal: AbortSignal, variant: GalleryVariant) => Promise<Response>) {
+  let allowed = new Map<string, string>();
   let cachedBytes = 0;
   const blobs = new Map<string, Blob>();
   const pending = new Map<string, {controller: AbortController; download: Promise<Blob>}>();
@@ -59,43 +62,55 @@ export function createGalleryCache(fetchPhoto: (id: string, signal: AbortSignal)
     }
   }
 
-  function retain(ids: string[]) {
-    allowed = new Set(ids);
-    for (const id of blobs.keys()) if (!allowed.has(id)) evict(id);
-    for (const [id, item] of pending) {
-      if (allowed.has(id)) continue;
-      pending.delete(id);
+  function retain(photos: (string | GalleryPhotoVersion)[]) {
+    allowed = new Map(photos.map(photo => typeof photo === "string" ? [photo, ""] : [photo.id, photo.image_version ?? ""]));
+    const keys = new Set<string>();
+    for (const [id, version] of allowed) {
+      keys.add(`${id}:${version}:full`);
+      keys.add(`${id}:${version}:thumbnail`);
+    }
+    for (const key of blobs.keys()) if (!keys.has(key)) evict(key);
+    for (const [key, item] of pending) {
+      if (keys.has(key)) continue;
+      pending.delete(key);
       item.controller.abort();
     }
   }
 
-  async function get(id: string): Promise<Blob> {
-    if (!allowed.has(id)) throw new Error("not_found");
-    const blob = blobs.get(id);
+  function cancelPending() {
+    for (const item of pending.values()) item.controller.abort();
+    pending.clear();
+  }
+
+  async function get(id: string, variant: GalleryVariant = "full"): Promise<Blob> {
+    const version = allowed.get(id);
+    if (version === undefined) throw new Error("not_found");
+    const key = `${id}:${version}:${variant}`;
+    const blob = blobs.get(key);
     if (blob) {
-      blobs.delete(id);
-      blobs.set(id, blob);
+      blobs.delete(key);
+      blobs.set(key, blob);
       return blob;
     }
-    const existing = pending.get(id);
+    const existing = pending.get(key);
     if (existing) return existing.download;
     const controller = new AbortController();
-    const download = loadGalleryPhoto(() => fetchPhoto(id, controller.signal), controller.signal).then(blob => {
+    const download = loadGalleryPhoto(() => fetchPhoto(id, controller.signal, variant), controller.signal).then(blob => {
       controller.signal.throwIfAborted();
-      blobs.set(id, blob);
+      blobs.set(key, blob);
       cachedBytes += blob.size;
       while (cachedBytes > MAX_CACHE_BYTES || blobs.size > MAX_CACHE_PHOTOS) {
         evict(blobs.keys().next().value!);
       }
       return blob;
     }).finally(() => {
-      if (pending.get(id)?.controller === controller) pending.delete(id);
+      if (pending.get(key)?.controller === controller) pending.delete(key);
     });
-    pending.set(id, {controller, download});
+    pending.set(key, {controller, download});
     return download;
   }
 
-  return {get, retain};
+  return {get, retain, cancelPending};
 }
 
 export type GalleryCache = ReturnType<typeof createGalleryCache>;

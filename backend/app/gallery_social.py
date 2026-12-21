@@ -44,7 +44,7 @@ def feed(identity=Depends(room_session), pool: Engine = Depends(engine),
          now: datetime = Depends(utc_now)) -> list[s.GalleryEntry]:
     with read_snapshot(pool) as db:
         room, me = authenticate_read(db, identity)
-        photos = gallery(db, room, now)
+        photos = gallery(db, room, now, include_versions=True)
         social = interactions(db, room.id, me.id, [photo["id"] for photo in photos])
         return [s.GalleryEntry(**photo, **social[photo["id"]].model_dump()) for photo in photos]
 

@@ -58,7 +58,7 @@ export type GalleryInteractions = {
   reaction: GalleryReaction | null;
   comments: {id: string; body: string; own: boolean}[];
 };
-export type GalleryEntry = Player & {id: string; day: number | null} & GalleryInteractions;
+export type GalleryEntry = Player & {id: string; day: number | null; image_version?: string | null} & GalleryInteractions;
 export type Play = {
   compensation: CompensationMission[];
   compensation_reviews: {id: string; prompt: Prompt; deadline: string}[];
@@ -96,7 +96,8 @@ export function destination(intent: Intent, ordinaryLogin: boolean, rooms: Accou
   return ordinaryLogin && rooms.length === 1 ? "room" : "rooms";
 }
 
-export async function request<T>(path: string, body?: object, token?: string, roomId?: string): Promise<T> {
+export async function request<T>(path: string, body?: object, token?: string, roomId?: string, signal?: AbortSignal): Promise<T> {
+  const timeout = AbortSignal.timeout(body instanceof Blob ? 60000 : 12000);
   const response = await fetch(apiUrl("/api/" + path), {
     method: body ? "POST" : "GET",
     headers: {
@@ -106,7 +107,7 @@ export async function request<T>(path: string, body?: object, token?: string, ro
     },
     body: body instanceof Blob ? body : JSON.stringify(body),
     cache: "no-store",
-    signal: AbortSignal.timeout(body instanceof Blob ? 60000 : 12000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (response.status === 204) return undefined as T;
   const result = await response.json();

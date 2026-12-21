@@ -226,7 +226,7 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review }: {
   </article>;
 }
 
-export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "secondReviews" | "compensation" | "event" | "album" | "results" | "profile";
+export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "secondReviews" | "compensation" | "event" | "gallery" | "album" | "results" | "profile";
 
 function PrivateRecipient({recipient, compact}: {
   recipient: NonNullable<Dashboard["recipient"]>; compact: boolean;

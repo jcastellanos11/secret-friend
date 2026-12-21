@@ -116,7 +116,7 @@ def join(body: s.Join, identity=Depends(session), now: datetime = Depends(utc_no
 
 @router.get("/me")
 def dashboard(identity=Depends(room_session), now: datetime = Depends(utc_now),
-              pool: Engine = Depends(engine)) -> s.Dashboard:
+              pool: Engine = Depends(engine), include_gallery: bool = True) -> s.Dashboard:
     with pool.begin() as db:
         room, me = authenticate(db, identity)
         members = db.execute(select(players.c.id, players.c.nickname, players.c.avatar, players.c.role)
@@ -131,7 +131,7 @@ def dashboard(identity=Depends(room_session), now: datetime = Depends(utc_now),
                        (assignments.c.giver == me.id) | (assignments.c.recipient == me.id))).all()
             incoming = next((row for row in links if row.recipient == me.id), None)
             outgoing = next((row for row in links if row.giver == me.id), None)
-            play = play_view(db, room, me, now, incoming, outgoing)
+            play = play_view(db, room, me, now, incoming, outgoing, include_gallery=include_gallery)
             state = "active" if play.day else "ended"
             if outgoing and not outgoing.suspended:
                 recipient = dict(nickname=outgoing.nickname, avatar=outgoing.avatar, wishlist=outgoing.wishlist)
