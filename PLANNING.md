@@ -121,6 +121,12 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 - Three ordinary assignment slots per room-local day can be used in parallel. Earlier pending missions retain their deadlines and leave the new day's slots available. Assignment still uses the room lock and unique attempt IDs. Revision `0013_parallel_missions` removes the former single-pending constraint without rewriting data.
 - Verified with 26 focused SQLite tests, 18 frontend tests, static EN/ES/TR progress checks and the production build. The PostgreSQL migration SQL rendered offline. Live migration and row-lock concurrency tests remain pending.
 
+## The Grand Finale
+
+- Implemented final-day anonymous notes with a 50-note transactionally enforced quota, a paginated Sweet Jar and existing moderation and notifications. Ordinary note quotas, scores and assignments are preserved.
+- Added editable final-day ballots, host controls for upcoming closing and reveal times, and compact private Home cards. Revision `0014_grand_finale` preserves the legacy voting close for existing rooms and leaves the activity cutoff unchanged.
+- Verified 78 SQLite tests, 18 frontend tests, the frontend production build, EN/ES/TR static renders and offline PostgreSQL migration SQL. Live PostgreSQL migration, the concurrent final-slot test and manual multiplayer checks are [pending](README.md#the-grand-finale).
+
 ## Minimal implementation design (proposed)
 
 Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/auth, missions, scoring/settlement, moderation and results. No generic game engine.

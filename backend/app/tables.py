@@ -23,6 +23,7 @@ rooms = sa.Table(
     sa.Column("start_date", sa.Date, nullable=False),
     sa.Column("teasing", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.Column("vote_time", sa.Time, nullable=False),
+    sa.Column("vote_close_time", sa.Time),
     sa.Column("reveal_time", sa.Time, nullable=False),
     sa.Column("minimum", sa.Numeric(12, 2)),
     sa.Column("maximum", sa.Numeric(12, 2)),
@@ -147,6 +148,22 @@ settlements = sa.Table(
 
 sa.Index("unique_photo", evidence.c.photo_id, unique=True)
 
+final_notes = sa.Table(
+    "final_notes", metadata,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("room_id", sa.String(32), nullable=False),
+    sa.Column("sender", sa.String(32), nullable=False),
+    sa.Column("recipient", sa.String(32), nullable=False),
+    sa.Column("slot", sa.Integer, nullable=False),
+    sa.Column("body", sa.String(500), nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.ForeignKeyConstraint(["room_id", "sender"], ["players.room_id", "players.id"]),
+    sa.ForeignKeyConstraint(["room_id", "recipient"], ["players.room_id", "players.id"]),
+    sa.UniqueConstraint("room_id", "sender", "slot"),
+    sa.CheckConstraint("slot BETWEEN 1 AND 50 AND sender <> recipient"),
+    sa.Index("final_notes_inbox", "room_id", "recipient", "created_at", "id"),
+)
+
 reports = sa.Table(
     "reports", metadata,
     sa.Column("id", sa.String(32), primary_key=True),
@@ -165,7 +182,7 @@ reports = sa.Table(
     sa.ForeignKeyConstraint(["room_id", "reviewer"], ["players.room_id", "players.id"]),
     sa.UniqueConstraint("room_id", "reporter", "kind", "ref"),
     sa.CheckConstraint("reporter <> subject AND reviewer <> subject AND reviewer <> reporter"),
-    sa.CheckConstraint("kind IN ('photo','mission','note','comment')", name="reports_kind_check"),
+    sa.CheckConstraint("kind IN ('photo','mission','note','comment','final_note')", name="reports_kind_check"),
     sa.CheckConstraint("action IN ('dismiss','remove','warn','expel')"),
 )
 

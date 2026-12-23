@@ -1,4 +1,4 @@
-import { useConfirmation } from "./Confirmation";
+import { LoadingButton } from "./Spinner";
 import { Confetti } from "./Confetti";
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog } from "./Dialog";
@@ -65,12 +65,47 @@ function EligibilityInfo() {
   </span>;
 }
 
-export function FinalePanel({finale, data, action, roomId}: {
-  finale: Finale; data: Dashboard; roomId: string; action: Action;
+export function VotingPanel({finale, data, action}: {finale: Finale; data: Dashboard; action: Action}) {
+  const {ballot, voting, voting_closes} = finale;
+  const candidates = data.members.filter(person => person.id !== data.me);
+  const options = candidates.map(person =>
+    <option key={person.id} value={person.id}>{person.avatar} {person.nickname}</option>);
+  const choice = (id: string | null, empty: string) => candidates.find(person => person.id === id)?.nickname ?? t(empty);
+  return <section className="panel finale-voting">
+    <span aria-hidden="true" className="text-3xl">✦ 🔮 ✦</span>
+    <h1>{t("voting")}</h1>
+    <p>{t(voting ? "privateVotes" : "votingEnded")}</p>
+    <strong>{t("votingCloses")} · {localTime(voting_closes, data.settings.timezone)} · {data.settings.timezone}</strong>
+    {ballot && <div className="saved-ballot">
+      <strong>{t("voteSaved")}</strong>
+      {finale.can_guess && <span>{t("guess")} · {choice(ballot.guess, "unknown")}</span>}
+      <span>{t("favoriteVote")} · {choice(ballot.favorite, "abstain")}</span>
+    </div>}
+    {voting && <form key={ballot ? JSON.stringify(ballot) : "new"} onSubmit={event => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      action("vote", {guess: fields.get("guess") || null, favorite: fields.get("favorite") || null});
+    }}>
+      {finale.can_guess ? <label>{t("guess")}
+        <select name="guess" defaultValue={ballot?.guess ?? ""}>
+          <option value="">{t("unknown")}</option>{options}
+        </select>
+      </label> : <p>{t("guessSuspended")}</p>}
+      <label>{t("favoriteVote")}
+        <select name="favorite" defaultValue={ballot?.favorite ?? ""}>
+          <option value="">{t("abstain")}</option>{options}
+        </select>
+      </label>
+      <LoadingButton actionKey="vote" className="primary">{t(ballot ? "editVote" : "saveVote")}</LoadingButton>
+    </form>}
+  </section>;
+}
+
+export function FinalePanel({finale, data, roomId}: {
+  finale: Finale; data: Dashboard; roomId: string;
 }) {
-  const {members, me, settings} = data;
-  const {ballot, standings} = finale;
-  const voteConfirmation = useConfirmation();
+  const {members, me} = data;
+  const {standings} = finale;
   const [chosen, choose] = useState<{id: keyof typeof awards; row: Standing}>();
   const [details, setDetails] = useState<Standing>();
   const [celebrate, setCelebrate] = useState(false);
@@ -85,34 +120,6 @@ export function FinalePanel({finale, data, action, roomId}: {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     setCelebrate(true);
   }, [revealed, roomId, me]);
-  const candidates = members.filter(p => p.id !== me).map(p =>
-    <option key={p.id} value={p.id}>{p.avatar} {p.nickname}</option>);
-  if (finale.voting) return <><form className="panel" onSubmit={e => {
-    e.preventDefault();
-    const fields = new FormData(e.currentTarget);
-    const choices = {guess: fields.get("guess") || null, favorite: fields.get("favorite") || null};
-    voteConfirmation.ask({
-      label: t(ballot ? "editVote" : "saveVote"),
-      consequence: t("confirmFinalGuess"),
-      execute: () => action("vote", choices),
-    });
-  }}>
-    <h2>✉ {t("voting")}</h2>
-    <p>{t("privateVotes")}</p>
-    <strong>{t("until")} · {localTime(finale.reveal, settings.timezone)} · {settings.timezone}</strong>
-    {finale.can_guess ? <label>{t("guess")}
-      <select name="guess" defaultValue={ballot?.guess ?? ""}>
-        <option value="">{t("unknown")}</option>{candidates}
-      </select>
-    </label> : <p>{t("guessSuspended")}</p>}
-    <label>{t("favoriteVote")}
-      <select name="favorite" defaultValue={ballot?.favorite ?? ""}>
-        <option value="">{t("abstain")}</option>{candidates}
-      </select>
-    </label>
-    <button aria-haspopup="dialog" className="primary">{t(ballot ? "editVote" : "saveVote")}</button>
-  </form>{voteConfirmation.dialog}</>;
-
   if (!standings) return null;
   const name = (id: string | null) => {
     const person = members.find(p => p.id === id);

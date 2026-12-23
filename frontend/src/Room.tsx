@@ -2,7 +2,7 @@ import { ConfirmButton } from "./Confirmation";
 import { LoadingButton } from "./Spinner";
 import { Confetti } from "./Confetti";
 import { ScoringGuide } from "./ScoringGuide";
-import { FinalePanel } from "./Finale";
+import { FinalePanel, VotingPanel } from "./Finale";
 import { Safety, type Action } from "./Safety";
 import { Gallery } from "./Gallery";
 import { createGalleryCache } from "./galleryPhotos";
@@ -80,7 +80,8 @@ export function Configuration() {
     <label>{t("start")}<input name="start_date" type="date" required /></label>
     <small>{t("timing")}</small>
     <div className="pair">
-      <label>{t("vote")}<input name="vote_time" type="time" defaultValue="18:00" required /></label>
+      <label>{t("finalActivityCutoff")}<input name="vote_time" type="time" defaultValue="18:00" required /></label>
+      <label>{t("votingCloses")}<input name="vote_close_time" type="time" defaultValue="19:00" required /></label>
       <label>{t("reveal")}<input name="reveal_time" type="time" defaultValue="20:00" required /></label>
     </div>
     <label className="flex items-center gap-3 py-2">
@@ -108,7 +109,8 @@ export function Summary({ settings: s, event = false }: { settings: Settings; ev
   const rows = [
     ...(!event ? ([["start", s.start_date + " · 00:00"], ["capacity", s.capacity]] as const) : []),
     ["timezone", s.timezone], ["days", s.days],
-    ["vote", s.vote_time.slice(0, 5)], ["reveal", s.reveal_time.slice(0, 5)],
+    ["finalActivityCutoff", s.vote_time.slice(0, 5)],
+    ["votingCloses", (s.vote_close_time ?? s.reveal_time).slice(0, 5)], ["reveal", s.reveal_time.slice(0, 5)],
     ...(!event ? ([["teasing", t(s.teasing ? "enabled" : "off")]] as const) : []),
     ["gifts", s.currency ? `${s.minimum} – ${s.maximum} ${s.currency}` : t("off")],
   ] as const;
@@ -176,7 +178,7 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
   const self = members.find(p => p.id === data.me)!;
   const lobby = state === "lobby";
   const ready = members.length >= 4 && members.some(p => p.role === "moderator");
-  const active = view === "album" || view === "results" ? "dashboard" : view === "sent" ? "notes" : (view === "assigned" || view === "secondReviews" || view === "compensation") ? "missions" : view;
+  const active = view === "album" || view === "results" || view === "voting" ? "dashboard" : view === "sent" || view === "finalNotes" ? "notes" : (view === "assigned" || view === "secondReviews" || view === "compensation") ? "missions" : view;
   return <>
     {view === "notes" && play && <Confetti />}
     <nav className="game-nav" aria-label={t("gameNav")}>
@@ -233,10 +235,13 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
       <h2>{t("accountSettings")}</h2>
       <button onClick={rotate}>{t("rotate")}</button>
       <LoadingButton actionKey="logout" className="plain" onClick={logout}>{t("exit")}</LoadingButton>
-    </> : view === "results" || view === "album" ? <>
+    </> : view === "results" || view === "album" || view === "voting" ? <>
       <button className="plain self-start" onClick={() => go("dashboard")}>← {t("dashboard")}</button>
+      {view === "voting" && play?.finale && (play.finale.standings
+        ? <button className="primary" onClick={() => go("results")}>{t("results")} →</button>
+        : <VotingPanel finale={play.finale} data={data} action={action} />)}
       {view === "results" && play?.finale?.standings &&
-        <FinalePanel finale={play.finale} data={data} action={action} roomId={roomId} />}
+        <FinalePanel finale={play.finale} data={data} roomId={roomId} />}
       {view === "album" && play && !gallerySessionChanged && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache} roomRefresh={roomRefresh}
         nickname={self.nickname} album timezone={settings.timezone} />}
     </> : view === "gallery" ? <>
@@ -246,7 +251,24 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
       <Game key={play?.day} roomRefresh={roomRefresh} data={data} view={view} go={go} roomId={roomId} action={action} />
     </> : <>
         <h1>{t(play ? "event" : state)}</h1>
-        {play?.finale?.voting && <FinalePanel finale={play.finale} data={data} action={action} roomId={roomId} />}
+        {play?.finale?.voting && <button onClick={() => go("voting")}>{t("voting")} →</button>}
+        {self.role === "host" && !play?.finale?.standings && <details className="panel">
+          <summary>{t("finaleSchedule")}</summary>
+          <form key={settings.vote_close_time + ":" + settings.reveal_time} onSubmit={event => {
+            event.preventDefault();
+            const fields = new FormData(event.currentTarget);
+            action("finale-schedule", {vote_close_time: fields.get("vote_close_time") || null,
+              reveal_time: fields.get("reveal_time")});
+          }}>
+            <label>{t("votingCloses")}<input name="vote_close_time" type="time" required
+              disabled={Boolean(play?.finale && !play.finale.voting)}
+              defaultValue={(settings.vote_close_time ?? settings.reveal_time).slice(0, 5)} /></label>
+            <label>{t("reveal")}<input name="reveal_time" type="time" required
+              defaultValue={settings.reveal_time.slice(0, 5)} /></label>
+            <small>{settings.timezone}</small>
+            <LoadingButton actionKey="finale-schedule">{t("save")}</LoadingButton>
+          </form>
+        </details>}
         {play && <Safety play={play} roomId={roomId} action={action} />}
         {state === "scheduled" && <p>{t("locked")}</p>}
         <Summary settings={settings} event />

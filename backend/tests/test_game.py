@@ -5,13 +5,13 @@ from io import BytesIO
 
 from PIL import Image
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.clock import utc_now
 from app.main import app
 from app.settle import run
 from app.tables import score_events, settlements
-from test_rooms import PASSWORD, POSTGRES, SETTINGS, original_pool, pool, client, lobby, appoint, headers, me, profile
+from test_rooms import PASSWORD, POSTGRES, SETTINGS, original_pool, pool, client, lobby, appoint, headers, me, profile, register
 
 
 def at(day, hour=0):
@@ -657,16 +657,17 @@ def test_private_editable_ballot_and_exact_reveal(client, pair, pool):
     from app.tables import finals
     giver, receiver, host = pair
     g, r, h = [me(client, k)["me"] for k in pair]
-    at(6, 14)
+    at(5, 20)  # Before final-day midnight in Istanbul
     assert play(client, receiver)["finale"] is None
     assert post(client, receiver, "vote", guess=g).status_code == 409
-    at(6, 15)  # 18:00 in Istanbul
+    at(5, 21)  # Final-day midnight in Istanbul
     assert post(client, receiver, "vote", guess=r).status_code == 422
     assert post(client, receiver, "vote", favorite=r).status_code == 422
     assert post(client, receiver, "vote", guess="b" * 32).status_code == 422
     assert post(client, receiver, "vote", guess=h).status_code == 204
     assert post(client, receiver, "vote", guess=g, favorite=h).status_code == 204
     assert post(client, giver, "vote", guess=None, favorite=None).status_code == 204
+    at(6, 15)  # Activity settles independently at 18:00 in Istanbul
     before = play(client, receiver)
     assert before["finale"]["ballot"] == {"guess": g, "favorite": h}
     assert before["score"] == 10 and before["finale"]["standings"] is None
@@ -1573,3 +1574,115 @@ def test_gallery_comment_reports_use_existing_conflict_checks(client, pair):
     assert post(client, host, "gallery/comment", id=pid, body="Blocked").status_code == 404
     assert post(client, host, "gallery/react", id=pid, reaction="angry").status_code == 404
     assert client.get("/api/gallery/feed", headers=headers(uploader)).json() == []
+
+
+def test_finale_schedule_separates_voting_from_activity_and_reveal(client, pair):
+    giver, receiver, host = pair
+    g, r = [me(client, k)["me"] for k in (giver, receiver)]
+    schedule = {"vote_close_time": "17:00", "reveal_time": "21:00"}
+    assert post(client, giver, "finale-schedule", **schedule).status_code == 403
+    assert post(client, host, "finale-schedule", vote_close_time="17:00", reveal_time="17:00").status_code == 422
+    assert post(client, host, "finale-schedule", vote_close_time="17:00", reveal_time="18:00").status_code == 422
+    assert post(client, host, "finale-schedule", **schedule).status_code == 204
+    assert me(client, host)["settings"]["vote_time"] == "18:00:00"
+
+    at(5, 20)
+    assert post(client, receiver, "vote", guess=g).status_code == 409
+    at(5, 21)
+    assert post(client, receiver, "vote", guess=None, favorite=g).status_code == 204
+    assert post(client, receiver, "vote", guess=g, favorite=None).status_code == 204
+    assert play(client, receiver)["finale"]["ballot"] == {"guess": g, "favorite": None}
+    assert play(client, giver)["finale"]["ballot"] is None
+
+    at(6, 14)
+    assert post(client, receiver, "vote", guess=None).status_code == 409
+    assert post(client, host, "finale-schedule", vote_close_time="19:00", reveal_time="22:00").status_code == 409
+    assert post(client, host, "finale-schedule", reveal_time="22:00").status_code == 204
+    assert play(client, receiver)["day"] == 5
+    at(6, 18)
+    before_score = play(client, receiver)["score"]
+    before = play(client, receiver)["finale"]
+    assert not before["voting"] and before["ballot"]["guess"] == g and before["standings"] is None
+    at(6, 19)
+    result = play(client, receiver)["finale"]
+    player = next(row for row in result["standings"] if row["player"] == r)
+    assert result["ballot"] is None and player["score"] == before_score + 10
+    assert play(client, receiver)["finale"]["standings"] == result["standings"]
+    assert post(client, host, "finale-schedule", reveal_time="23:00").status_code == 409
+
+
+def test_finale_notes_remain_private_unscored_and_moderatable(client, pair, pool):
+    from app.tables import final_notes, notifications
+    giver, receiver, host = pair
+    g, r, h = [me(client, key)["me"] for key in pair]
+    outsider = register(client)
+
+    def inbox(key, query=""):
+        return client.get("/api/final-notes" + query, headers=headers(key)).json()
+
+    at(5, 20)
+    assert post(client, giver, "final-notes", recipient=r, body="Too soon").status_code == 409
+    at(5, 21)
+    assert post(client, giver, "final-notes", recipient=g, body="Self").status_code == 422
+    assert post(client, giver, "final-notes", recipient="a" * 32, body="Other room").status_code == 422
+    assert client.get("/api/final-notes", headers=headers(outsider | {"room_id": giver["room_id"]})).status_code == 403
+
+    scores = [play(client, key)["score"] for key in pair]
+    for slot in range(50):
+        target = h if slot == 25 else r
+        assert post(client, giver, "final-notes", recipient=target, body=f"Special {slot}").status_code == 204
+    assert post(client, giver, "final-notes", recipient=h, body="Over quota").status_code == 409
+    assert play(client, giver)["finale"]["notes_sent"] == 50
+    assert [play(client, key)["score"] for key in pair] == scores
+    assert not play(client, giver)["sent_note"] and not play(client, receiver)["received_notes"]
+
+    first = inbox(receiver)
+    assert len(first["notes"]) == 14 and first["has_more"]
+    assert len(inbox(receiver, "?offset=42")["notes"]) == 7
+    assert inbox(giver) == {"notes": [], "has_more": False}
+    assert len(inbox(host)["notes"]) == 1
+    note = first["notes"][0]
+    assert set(note) == {"id", "body"}
+    assert post(client, host, "reports", kind="final_note", ref=note["id"]).status_code == 404
+    assert post(client, receiver, "reports", kind="final_note", ref=note["id"]).status_code == 204
+    assert note not in inbox(receiver)["notes"]
+    case, = play(client, host)["cases"]
+    assert case["kind"] == "final_note" and case["content"] == {"custom": note["body"]}
+    assert post(client, host, "resolve", id=case["id"], action="dismiss").status_code == 204
+    assert note in inbox(receiver)["notes"]
+    with pool.connect() as db:
+        assert db.scalar(select(func.count()).select_from(final_notes)) == 50
+        assert db.scalar(select(func.count()).select_from(notifications)
+                         .where(notifications.c.kind == "final_note_received")) == 50
+
+    at(6, 18)  # After reveal, before midnight
+    assert play(client, receiver)["finale"]["standings"]
+    assert inbox(receiver)["notes"][0] == note
+    assert post(client, receiver, "final-notes", recipient=h, body="Still today").status_code == 204
+    at(6, 21)
+    assert not play(client, receiver)["finale"]["can_send_notes"]
+    assert post(client, receiver, "final-notes", recipient=h, body="Too late").status_code == 409
+
+
+@pytest.mark.skipif(not POSTGRES, reason="requires PostgreSQL row locks")
+def test_concurrent_last_finale_note_accepts_one_send(client, pair, pool):
+    from uuid import uuid4
+    from app.tables import final_notes, notifications
+    giver, receiver, host = pair
+    g, r, h = [me(client, key)["me"] for key in pair]
+    now = at(6)
+    with pool.begin() as db:
+        db.execute(final_notes.insert(), [dict(id=uuid4().hex, room_id=giver["room_id"],
+            sender=g, recipient=r, slot=slot, body="Existing note", created_at=now) for slot in range(1, 50)])
+    barrier = Barrier(2)
+
+    def send(target):
+        barrier.wait(timeout=5)
+        return post(client, giver, "final-notes", recipient=target, body="Last slot").status_code
+
+    with ThreadPoolExecutor(2) as workers:
+        assert sorted(workers.map(send, [r, h])) == [204, 409]
+    with pool.connect() as db:
+        assert db.scalar(select(func.count()).select_from(final_notes)) == 50
+        assert db.scalar(select(func.count()).select_from(notifications)
+                         .where(notifications.c.kind == "final_note_received")) == 1

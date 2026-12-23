@@ -16,11 +16,13 @@ Status: baseline for implementation. Explicit decisions are normative; items mar
 
 Every player gives to exactly one other player (Secret Friend role) and receives from exactly one other player (Cool Friend role). No self assignment. **Default:** cryptographically secure random permutation with rejection of fixed points (derangement); reciprocal pairs allowed, no single-cycle requirement. Generate once atomically; do not redraw after start. Only show each player their own recipient and recipient wishlist.
 
-Room states: lobby → active → voting → revealed → archived/expired. **Default:** start on a host-selected date at local midnight; start the draw in lobby before that date, freeze membership, expose assignment only at game start. One IANA timezone per room, calendar dates rather than fixed 24-hour intervals. Last day has a configurable voting start and reveal time (default 18:00 and 20:00 local); activity closes at voting start. Require valid times within final day. All prior days close at next local midnight. Last-day penalties are assessed at activity close; display deadlines clearly. No scheduled vote results before close. Backend settles overdue transitions on access and via scheduled job. Meeting uploads open during final-day voting and remain open until the end of the last day (default). Album read access lasts until 30 days after reveal.
+Room states: lobby → active → voting → revealed → archived/expired. **Default:** start on a host-selected date at local midnight; start the draw in lobby before that date, freeze membership, expose assignment only at game start. One IANA timezone per room, calendar dates rather than fixed 24-hour intervals. The final day has separate activity cutoff, voting close and reveal times (18:00, 19:00 and 20:00 local in the new room form). Voting opens at local midnight. Require valid times within final day. All prior days close at next local midnight. Last-day penalties are assessed at activity close; display deadlines clearly. No scheduled vote results before close. Backend settles overdue transitions on access and via scheduled job. Meeting uploads open at the final activity cutoff and remain open until the end of the last day (default). Album read access lasts until 30 days after reveal.
 
 ## Daily note and sweets
 
 Optional one anonymous note per sender per game day, to assigned Cool Friend only. Non-empty text; optional predefined sweet asset (donut, candy, chocolate, coffee etc.). No extra sweet points. **Default:** max 500 characters, no free-form chat, replies, media attachments, or edits after sending. The one-note limit supersedes earlier brainstorming about chat.
+
+On the final calendar day in the room timezone, each active participant may send up to 50 special notes to other active participants, including repeat recipients. Special notes have no scoring effect and use a separate quota. They remain anonymous after reveal and follow the same safety-report workflow as ordinary notes.
 
 ## Missions
 
@@ -53,7 +55,7 @@ Active room members can leave one changeable reaction (😡 🤮 ❤️ 😂 �
 
 ## Voting and reveal
 
-During final-day voting window, each player may select one suspect from other eligible participants or 'I don't know', and optionally vote for one favorite friend (not themselves, default). No guess means unknown; no favorite vote has no penalty. Answers private, editable until deadline (default). No correctness feedback or early results. At close, freeze answers and settle points once, reveal eligible assignments, leaderboard and awards. For expelled/suspended relationships, exclude affected identity guesses from scoring and reveal only eligible information. Meeting photos available independently of votes. No extra award points.
+Voting opens at room-local midnight on the final day. Each player can save and change one guess or select ‘I don’t know’, and optionally vote for a favorite friend other than themselves. Answers lock at the voting close, which is independent of the mission activity cutoff. The last saved answers determine results. Missing guesses are unknown and missing favorite votes are abstentions. At revelation, settle final scores once and reveal eligible assignments, leaderboard and awards. Hosts may edit upcoming deadlines, with revelation after the voting close and activity cutoff. A closed ballot and completed revelation cannot be reopened. Existing rooms retain their previous reveal-time voting close until the host changes it. Expelled or suspended relationships keep their existing exemptions.
 
 ## Moderation and safety
 

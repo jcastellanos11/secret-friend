@@ -227,7 +227,41 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review, limit
   </article>;
 }
 
-export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "secondReviews" | "compensation" | "event" | "gallery" | "album" | "results" | "profile";
+export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "secondReviews" | "compensation" | "event" | "gallery" | "album" | "results" | "voting" | "finalNotes" | "profile";
+
+function PrivacyToggle({revealed, detailsId, label, toggle}: {
+  revealed: boolean; detailsId: string; label: string; toggle: () => void;
+}) {
+  return <button type="button" className="recipient-toggle" aria-expanded={revealed} aria-controls={detailsId}
+        aria-label={label}
+        onClick={toggle}>
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          {revealed ? <>
+            <path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A11 11 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.6M6.2 6.2A18 18 0 0 0 2 12s4 7 10 7a10 10 0 0 0 4.8-1.3" />
+          </> : <>
+            <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z" />
+            <circle cx="12" cy="12" r="3" />
+          </>}
+        </svg>
+      </button>;
+}
+
+function PrivateScore({score, history}: {score: number; history: () => void}) {
+  const [revealed, setRevealed] = useState(false);
+  const detailsId = useId();
+  return <section className="panel home-private-score">
+    <div className="flex items-center justify-center gap-1">
+      <h2>{t("yourScore")}</h2>
+      <PrivacyToggle revealed={revealed} detailsId={detailsId}
+        label={t(revealed ? "hideScore" : "showScore")} toggle={() => setRevealed(value => !value)} />
+    </div>
+    <div id={detailsId} hidden={!revealed}>
+      {revealed && <strong className="recipient-reveal">{score}</strong>}
+    </div>
+    <button type="button" className="plain" aria-haspopup="dialog" onClick={history}>{t("scoreHistory")}</button>
+  </section>;
+}
 
 function PrivateRecipient({recipient, compact}: {
   recipient: NonNullable<Dashboard["recipient"]>; compact: boolean;
@@ -238,19 +272,8 @@ function PrivateRecipient({recipient, compact}: {
     <div className="flex items-center justify-center gap-2">
       {compact && !revealed && <span className="text-xl" aria-hidden="true">🎁</span>}
       <h2>{t("active")}</h2>
-      <button type="button" className="recipient-toggle" aria-expanded={revealed} aria-controls={detailsId}
-        aria-label={t(revealed ? "hideRecipient" : "showRecipient")}
-        onClick={() => setRevealed(current => !current)}>
-        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-          {revealed ? <>
-            <path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A11 11 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.6M6.2 6.2A18 18 0 0 0 2 12s4 7 10 7a10 10 0 0 0 4.8-1.3" />
-          </> : <>
-            <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z" />
-            <circle cx="12" cy="12" r="3" />
-          </>}
-        </svg>
-      </button>
+      <PrivacyToggle revealed={revealed} detailsId={detailsId}
+        label={t(revealed ? "hideRecipient" : "showRecipient")} toggle={() => setRevealed(value => !value)} />
     </div>
     {!revealed && !compact && <div>
       <span className="block text-3xl" aria-hidden="true">🎁</span>
@@ -287,19 +310,19 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   if (view === "dashboard") {
     const today = day || settings.days;
     return <>
-      <section className="match score-history-card">
+      <section className="match">
         <strong>{day ? t("day") + " " + day + " / " + settings.days : t("ended")}</strong>
         <progress className="block w-full my-3 h-2" aria-label={t("day")} max={settings.days} value={today} />
-        <h1>{t("score")} · {play.score}</h1>
-        {day > 0 && <small className="mt-2">{t("until")} {new Date(play.cutoff).toLocaleString(i18next.language,
+        {day > 0 && <small>{t("until")} {new Date(play.cutoff).toLocaleString(i18next.language,
           {timeZone: settings.timezone, dateStyle: "medium", timeStyle: "short"})} · {settings.timezone}</small>}
-        <button type="button" className="score-history-trigger"
-          aria-haspopup="dialog" aria-label={`${t("scoreHistory")} · ${play.score}`}
-          title={t("scoreHistory")} onClick={() => setShowHistory(true)} />
       </section>
+      <div className="home-private-grid">
+        <PrivateScore key={roomId} score={play.score} history={() => setShowHistory(true)} />
+        {recipient ? <PrivateRecipient key={roomId} recipient={recipient} compact /> :
+          <section className="panel text-center"><h2>{t("active")}</h2><p>{t("suspended")}</p></section>}
+      </div>
       {showHistory && <ScoreHistory roomId={roomId} timezone={settings.timezone}
         members={data.members} me={data.me} revision={roomRefresh} close={() => setShowHistory(false)} />}
-      {match}
       <DailyTasks play={play} hasRecipient={Boolean(recipient)} go={go} />
       <button type="button" className="gallery-shortcut" onClick={() => go("gallery")}>
         <span className="gallery-shortcut-copy">
@@ -330,10 +353,13 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
         </div>
       </section>
       {play.finale && <div className="grid gap-2">
-        <button className="primary" onClick={() => go(play.finale?.voting ? "event" : "results")}>
-          {play.finale.voting ? "✉ " + t("voting") : "🏆 " + t("results")} →
-        </button>
-        {play.finale.album_open && <button onClick={() => go("album")}>{t("album")} →</button>}
+        {play.finale.standings
+          ? <button className="primary" onClick={() => go("results")}>🏆 {t("results")} →</button>
+          : <button className="finale-voting" onClick={() => go("voting")}>🔮 {t("voting")} →</button>}
+        {play.finale.can_send_notes && <button className="finale-coral" onClick={() => go("finalNotes")}>
+          💌 {t("sendFinalNote")} →
+        </button>}
+        {play.finale.album_open && (play.finale.can_upload || !day) && <button onClick={() => go("album")}>{t("album")} →</button>}
       </div>}
       {play.warnings.map((reason, i) => <p className="panel text-orange-900" key={i}>
         {t("warning")} · {t(reason)}
@@ -342,7 +368,8 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
     </>;
   }
 
-  const notes = view === "notes" || view === "sent";
+  const sendingFinal = view === "finalNotes";
+  const notes = view === "notes" || view === "sent" || sendingFinal;
   const sent = view === "sent" || view === "assigned";
   const reviewing = view === "secondReviews";
   const compensating = view === "compensation";
@@ -350,10 +377,12 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   const tabs = <>
     <h1>{heading}</h1>
     <div role="group" aria-label={heading} className="grid grid-cols-2 gap-2">
-      <button aria-pressed={!sent && !reviewing && !compensating} onClick={() => go(notes ? "notes" : "missions")}>{t("inbox")}</button>
+      <button aria-pressed={!sent && !sendingFinal && !reviewing && !compensating} onClick={() => go(notes ? "notes" : "missions")}>{t("inbox")}</button>
       <button aria-pressed={sent} onClick={() => go(notes ? "sent" : "assigned")}>
         {t(notes ? "sent" : "assigned")}{!notes && rate && " ★"}
       </button>
+      {notes && play.finale?.can_send_notes && <button className="finale-coral col-span-2"
+        aria-pressed={sendingFinal} onClick={() => go("finalNotes")}>💌 {t("sendFinalNote")}</button>}
       {!notes && <>
         <button className="second-review-tab" aria-pressed={reviewing} onClick={() => go("secondReviews")}>
           {t("secondReviews")}{!!play.assigned_reviews?.length && " · " + play.assigned_reviews.length}
@@ -367,9 +396,35 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   </>;
 
   if (notes) {
+    if (sendingFinal) {
+      const finale = play.finale;
+      return <>{tabs}
+        {finale?.can_send_notes ? <form key={finale.notes_sent} className="panel finale-coral" onSubmit={event => {
+          event.preventDefault();
+          const fields = new FormData(event.currentTarget);
+          action("final-notes", {recipient: fields.get("recipient"), body: fields.get("body")});
+        }}>
+          <h2>{t("sendFinalNote")}</h2>
+          <p>{t("finalNoteHelp")}</p>
+          <strong>{finale.notes_sent}/{finale.note_limit}</strong>
+          {finale.notes_sent < finale.note_limit ? <>
+            <label>{t("finalNoteRecipient")}
+              <select name="recipient" defaultValue="" required>
+                <option value="" disabled>{t("finalNoteChoose")}</option>
+                {data.members.filter(member => member.id !== data.me).map(member =>
+                  <option key={member.id} value={member.id}>{member.avatar} {member.nickname}</option>)}
+              </select>
+            </label>
+            <label>{t("note")}<textarea name="body" maxLength={500} required /></label>
+            <LoadingButton actionKey="final-notes" className="primary">{t("sendFinalNote")}</LoadingButton>
+          </> : <p>{t("finalNotesLimit")}</p>}
+        </form> : <p>{t("finalNotesClosed")}</p>}
+      </>;
+    }
     if (!sent) return <>{tabs}
       <SurpriseJar notes={play.received_notes} roomId={roomId} memberId={data.me}
-        profile={data.members.find(member => member.id === data.me)} action={action} />
+        profile={data.members.find(member => member.id === data.me)}
+        finalDay={play.finale ? settings.days : undefined} revision={roomRefresh} action={action} />
     </>;
     const list = play.sent_notes;
     return <>

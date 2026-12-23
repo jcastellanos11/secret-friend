@@ -42,6 +42,8 @@ A second reviewer receives no points. Only completed reviews affect points or th
 
 Player sends 6 notes, assigns 12 valid missions, receives mission ratings totaling 40, misses one assignment day (−3), misses one evaluation (−2), has one triple-rejection penalty (−5), guesses correctly (+14), and is discovered (−14): 6+12+40−3−2−5+14−14 = **48 points**. Rating sum includes any auto-ratings received. This is a scoring illustration, not a complete event timeline.
 
+Finale notes do not award points, consume ordinary note quotas or count toward note awards. The final identity adjustment uses the last ballot saved before the voting close and is applied at revelation.
+
 ## Awards
 
 These are recognitions, not extra points. Names and translations are proposed display strings; stable identifiers are authoritative. At reveal, calculate from eligible non-expelled players and valid activity. Multiple awards per person and shared ties are allowed. No award when nobody qualifies. Safety-related declines, removed content and suspended periods must not disadvantage innocent players. For comparisons affected by suspension, exclude participants without sufficient opportunity; default: only players with fully eligible role-days qualify for that role's comparative awards, except identity awards and overall score. Offer room-level toggle for teasing awards (default on only if disclosed before joining).

@@ -5,6 +5,7 @@ import { request } from "./api";
 import type { View } from "./Game";
 
 const events = {
+  final_note_received: ["💌", "notes"],
   note_received: ["💌", "notes"],
   mission_assigned: ["🎯", "missions"],
   mission_completed: ["📷", "assigned"],

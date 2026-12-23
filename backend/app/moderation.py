@@ -13,7 +13,7 @@ from .clock import utc_now
 from .photos import thumbnail
 from .second_reviews import settle_reviews
 from .tables import compensation_missions as compensation_items
-from .tables import (accounts, assignments, evidence, gallery_comments, gallery_reactions,
+from .tables import (accounts, assignments, evidence, final_notes, gallery_comments, gallery_reactions,
                      meeting_photos, missions, notes, players, reports)
 
 router = APIRouter(prefix="/api")
@@ -160,6 +160,11 @@ def review(db, room, me):
         contents.update({("comment", ref): {"custom": body} for ref, body in db.execute(
             select(gallery_comments.c.id, gallery_comments.c.body)
             .where(gallery_comments.c.room_id == room.id, gallery_comments.c.id.in_(comment_refs)))})
+    final_refs = [case.ref for case in cases if case.kind == "final_note"]
+    if final_refs:
+        contents.update({("final_note", ref): {"custom": body} for ref, body in db.execute(
+            select(final_notes.c.id, final_notes.c.body)
+            .where(final_notes.c.room_id == room.id, final_notes.c.id.in_(final_refs)))})
     note_refs = {(case.subject, int(case.ref)) for case in cases if case.kind == "note"}
     note_bodies = {}
     if note_refs:
@@ -270,6 +275,9 @@ def report(body: s.Report, identity=Depends(room_session), pool: Engine = Depend
                 gallery_comments.c.room_id == room.id, gallery_comments.c.id == ref)).first()
             if comment and gallery_source(db, room, now, comment.photo_id):
                 subject = comment.author_id
+        elif body.kind == "final_note":
+            subject = db.scalar(select(final_notes.c.sender).where(final_notes.c.room_id == room.id,
+                final_notes.c.id == ref, final_notes.c.recipient == me.id))
         elif body.kind == "note" and len(ref) <= 2:
             subject = db.scalar(select(notes.c.giver).join(assignments).where(
                 notes.c.room_id == room.id, assignments.c.recipient == me.id, notes.c.day == int(ref)))

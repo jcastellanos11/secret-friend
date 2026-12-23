@@ -195,11 +195,31 @@ TEST_POSTGRES=1 .venv/bin/python -m pytest -q
 
 Restart the API and frontend. Previously drawn rooms already past reveal settle on the next scheduled pass or access. Missing ballots count as unknown and abstention. Expired images are purged. Previously expired missions have no reliable acceptance history, so they do not count for Procrastinator. Existing rooms keep humorous awards off. The new room form enables them by default, lets the host turn them off and discloses the setting before joining.
 
-- **Dashboard → Final vote** or **Event** opens the private ballot at the configured voting time on the last room-local day. Save or update choices until the scheduled reveal. A participant can skip either choice. Self-votes and votes for nonmembers are invalid. A suspended incoming match disables guessing. Favorite voting remains independent.
+- **Home → Final vote** opens the private ballot at midnight on the last room-local day. Save or update choices until voting closes. Hosts can change upcoming voting close and reveal times from Event. Existing rooms keep voting open until their original reveal time unless the host changes the schedule. A participant can skip either choice. Self-votes and votes for nonmembers are invalid. A suspended incoming match disables guessing. Favorite voting remains independent.
 - **The big reveal** shows the player's giver, eligible assignments and competition-ranked standings. Expand each player to see statistics. Correct guesses transfer two points per configured day from the actual giver to the guesser. Missing and incorrect guesses, favorites, awards and meeting photos change no scores. Only aggregate vote totals and earned recognition appear in results. Individual ballots stay private.
 - The existing periodic job and request catch-up settle daily activities first. Identity events and the final snapshot commit together once under the room lock. Later moderation can hide images and revoke access without reopening scores. Expelled members are omitted. Suspended roles do not compete in affected comparisons. The [17 award rules](docs/SCORING.md#awards) include shared ties, manual ratings only for Creative Soul and no comparative teasing award when everyone eligible ties.
-- **Memory album** reuses the room gallery with days in chronological order followed by **Final gathering**. Optional meeting photos are accepted from voting start until local midnight, including after reveal. They appear immediately with uploader nickname and avatar. The same size, format, metadata, reporting, removal and review protections apply. Use photos everyone agrees to share. Mission and meeting images expire 30 days after the scheduled reveal, independent of when settlement first ran.
-- The authenticated dashboard includes `play.finale` from voting start. `POST /api/vote` accepts the caller's guess and favorite. `POST /api/meeting` accepts one image per request. The browser requests updates at phase boundaries. Use **Refresh** after another player's changes or if a device was asleep.
+- **Memory album** reuses the room gallery with days in chronological order followed by **Final gathering**. Optional meeting photos are accepted from the final activity cutoff until local midnight, including after reveal. They appear immediately with uploader nickname and avatar. The same size, format, metadata, reporting, removal and review protections apply. Use photos everyone agrees to share. Mission and meeting images expire 30 days after the scheduled reveal, independent of when settlement first ran.
+- The authenticated dashboard includes `play.finale` from final-day midnight. `POST /api/vote` accepts the caller's guess and favorite. `POST /api/meeting` accepts one image per request. The browser requests updates at phase boundaries. Use **Refresh** after another player's changes or if a device was asleep.
+
+### The Grand Finale
+
+- On the final room-local day, each active player can send up to 50 anonymous finale notes to other active players, including repeat recipients. The notes stay anonymous after the reveal. They appear in the Sweet Jar and can be reported. The jar loads notes in pages of 14. The Share My Jar export still uses ordinary gifts.
+- Finale notes have no scoring impact and no effect on ordinary note quotas. The vote and the reveal have separate deadlines. Changes to those deadlines leave the activity cutoff and existing ballots unchanged.
+- Home has separate progress, score and recipient cards. The score and recipient start hidden and can be revealed independently. Score history remains available. On the final day, use the Home shortcuts for voting and special notes.
+
+Apply the migration before restarting the backend. It adds the independent voting close and stores finale notes without updating existing room or game records.
+
+```sh
+cd backend
+.venv/bin/alembic upgrade 0014_grand_finale
+TEST_POSTGRES=1 .venv/bin/python -m pytest -q tests/test_game.py -k 'finale or ballot'
+```
+
+On Render, run `python -m alembic upgrade 0014_grand_finale` from the backend service directory with its configured `DATABASE_URL`.
+
+Verification used `TEST_POSTGRES=0 .venv/bin/python -m pytest -q tests/test_game.py tests/test_rooms.py` (78 passed, 6 PostgreSQL-only skips, 1 existing Starlette warning), `npm test` (18 passed), `npm run build` and static EN/ES/TR render checks. PostgreSQL migration SQL rendered offline. A live PostgreSQL attempt failed with `Operation not permitted` on localhost, so migration and row-lock acceptance are pending.
+
+For manual acceptance, use a room on its final local day with at least two signed-in members. Check that Home hides both private values independently, save and edit a vote before closing, and confirm that results stay hidden until reveal. Send repeated finale notes, open them across jar pages, and confirm that their sender labels stay anonymous after reveal. As host, adjust the upcoming schedule and confirm that it cannot reopen voting after the close.
 
 ### Home, awards and daily gallery
 

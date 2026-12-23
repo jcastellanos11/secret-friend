@@ -24,7 +24,7 @@ export async function getHealth(): Promise<Health> {
 
 export type Settings = {
   days: number; capacity: number; timezone: string; start_date: string;
-  teasing: boolean; vote_time: string; reveal_time: string;
+  teasing: boolean; vote_time: string; vote_close_time: string | null; reveal_time: string;
   minimum: string | null; maximum: string | null; currency: string | null;
 };
 type Player = { nickname: string; avatar: string };
@@ -41,7 +41,8 @@ export type Standing = {
   committed_days: number; unfinished: number; missed: number; mean_rating: number | null; favorites: number;
 };
 export type Finale = {
-  reveal: string; upload_until: string; expires: string; voting: boolean;
+  reveal: string; voting_closes: string; upload_until: string; expires: string; voting: boolean;
+  can_send_notes: boolean; notes_sent: number; note_limit: number;
   can_guess: boolean; can_upload: boolean; album_open: boolean;
   ballot: {guess: string | null; favorite: string | null} | null;
   standings: Standing[] | null;
@@ -69,7 +70,7 @@ export type Play = {
   assigned_reviews: {id: string; deadline: string; prompt: Prompt}[];
   finale: Finale | null;
   gallery: (Player & {id: string; day: number | null})[];
-  cases: {id: string; kind: "mission" | "note" | "photo" | "comment"; content: Prompt; reason: string}[] | null;
+  cases: {id: string; kind: "mission" | "note" | "photo" | "comment" | "final_note"; content: Prompt; reason: string}[] | null;
   warnings: string[];
   hidden_photos: string[];
   day: number; cutoff: string; score: number; sent_note: boolean;

@@ -18,7 +18,7 @@ python -m alembic upgrade head
 python -m alembic current
 ```
 
-Use the project Python environment with `requirements.txt` installed. The expected revision is `0013_parallel_missions`. Apply migrations once before starting the service. The latest revision replaces the pending-mission uniqueness index and leaves existing mission rows intact. Use the migration command alone to initialize a new database. Local fixtures and test databases belong in their own environments.
+Use the project Python environment with `requirements.txt` installed. The expected revision is `0014_grand_finale`. Apply migrations once before starting the service. The latest revision adds a nullable voting close time, a finale notes table and a new moderation report type. Existing game records are preserved. Use the migration command alone to initialize a new database. Local fixtures and test databases belong in their own environments.
 
 ## 2. Configure Render
 

@@ -65,7 +65,7 @@ export function Photo({ id, roomId, auto, enlarge, source = "evidence" }: {sourc
 }
 
 export function Report({kind, target, action}: {
-  kind: "note" | "mission" | "photo" | "comment"; target: string; action: Action;
+  kind: "note" | "mission" | "photo" | "comment" | "final_note"; target: string; action: Action;
 }) {
   const indicator = `reports:${kind}:${target}`;
   const {ask, dialog} = useConfirmation();

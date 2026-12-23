@@ -149,13 +149,13 @@ function App() {
     const form = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
     void run(async () => {
       const { username, password, confirmation, nickname, avatar, wishlist, days, capacity,
-        timezone, start_date, vote_time, reveal_time, minimum, maximum, currency } = form;
+        timezone, start_date, vote_time, vote_close_time, reveal_time, minimum, maximum, currency } = form;
       if (page === "join" && !preview) return showInvite(code);
       if (page === "join" && !account) return navigate("login");
       if (page === "join" && member) return openRoom(member.room_id);
       if (page === "join" || page === "create") {
         const settings = {days: Number(days), capacity: Number(capacity), timezone, start_date,
-          vote_time, reveal_time, teasing: form.teasing === "on", minimum, maximum, currency: currency?.toUpperCase()};
+          vote_time, vote_close_time, reveal_time, teasing: form.teasing === "on", minimum, maximum, currency: currency?.toUpperCase()};
         const profile = {nickname, avatar, wishlist};
         const result = await request<{room_id: string}>(page === "join" ? "join" : "rooms",
           page === "join" ? {...profile, invite: code} : {...profile, settings}, restoreSession());
@@ -185,6 +185,8 @@ function App() {
       if (path !== "me") await request(path, body, restoreSession(), roomId);
       await openRoom(roomId);
       if (path === "wishlist" || path === "avatar" || path === "nickname") setMessage("updated");
+      if (path === "final-notes") setMessage("note_sent");
+      if (path === "finale-schedule") setMessage("updated");
       if (path === "vote") setMessage("voteSaved");
       if (path === "meeting") setMessage("photoAdded");
       if (path === "reports") setMessage("reported");
@@ -196,9 +198,13 @@ function App() {
     const play = data?.play;
     if (page !== "room" || busy || !play) return;
     const final = play.finale;
-    const boundary = !final ? play.cutoff : final.voting ? final.reveal :
-      final.can_upload ? final.upload_until : final.album_open ? final.expires : null;
-    if (!boundary) return;
+    const boundaries = [
+      play.day ? play.cutoff : null,
+      final?.voting ? final.voting_closes : null,
+      final && !final.standings ? final.reveal : null,
+      final?.can_send_notes || final?.can_upload ? final.upload_until : null,
+      final?.album_open ? final.expires : null,
+    ].flatMap(value => value ? [Date.parse(value)] : []);
     const deadlines = [...play.sent, ...play.received].flatMap(m =>
       [m.deadline, m.replace_until].filter((value): value is string => Boolean(value)).map(Date.parse));
     const reviewDeadlines = [
@@ -211,8 +217,11 @@ function App() {
       ...(play.compensation ?? []).flatMap(m => m.deadline ? [m.deadline] : []),
       ...(play.compensation_reviews ?? []).map(review => review.deadline),
     ].map(Date.parse);
-    const delay = Math.min(Date.parse(boundary), ...deadlines, ...reviewDeadlines, ...compensationDeadlines) - Date.now();
-    if (delay <= 0) return;
+    const now = Date.now();
+    const next = Math.min(...[...boundaries, ...deadlines, ...reviewDeadlines, ...compensationDeadlines]
+      .filter(deadline => deadline > now));
+    if (!Number.isFinite(next)) return;
+    const delay = next - now;
     const timer = window.setTimeout(() => action("me"), Math.min(delay + 500, 2_147_483_647));
     return () => window.clearTimeout(timer);
   }, [page, data, busy]);

@@ -185,6 +185,13 @@ def reveal_time(room):
     return datetime.combine(date, room.reveal_time, ZoneInfo(room.timezone)).astimezone(timezone.utc)
 
 
+def voting_close(room):
+    if room.vote_close_time is None:
+        return reveal_time(room)
+    date = room.start_date + timedelta(days=room.days - 1)
+    return datetime.combine(date, room.vote_close_time, ZoneInfo(room.timezone)).astimezone(timezone.utc)
+
+
 def upload_until(room):
     return datetime.combine(room.start_date + timedelta(days=room.days), time.min,
                             ZoneInfo(room.timezone)).astimezone(timezone.utc)

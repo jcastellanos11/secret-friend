@@ -145,7 +145,7 @@ def play_view(db, room, me, now, incoming_pair, outgoing_pair, *, include_galler
         **second_review_view(db, room, me, inbox, day, now, photos, incoming_suspended),
         **compensation_view(db, room, me, day, now),
         **notes_view(db, room, me, incoming, day),
-        finale=final_view(db, room, me, now) if not day else None,
+        finale=final_view(db, room, me, now) if day in (0, room.days) else None,
         gallery=gallery(db, room, now) if include_gallery else [], cases=review(db, room, me), hidden_photos=sorted(hidden),
         warnings=list(db.scalars(select(reports.c.reason).where(
             reports.c.room_id == room.id, reports.c.subject == me.id, reports.c.action == "warn"))),

@@ -22,6 +22,7 @@ class Settings(Input):
     timezone: str = Field(max_length=100)
     start_date: date
     vote_time: time = time(18)
+    vote_close_time: time | None = None
     reveal_time: time = time(20)
     minimum: Money | None = None
     maximum: Money | None = None
@@ -33,9 +34,10 @@ class Settings(Input):
             ZoneInfo(self.timezone)
         except (ValueError, ZoneInfoNotFoundError, OSError):
             raise ValueError("timezone") from None
-        if any(t.tzinfo or t.second or t.microsecond for t in (self.vote_time, self.reveal_time)):
+        if any(t.tzinfo or t.second or t.microsecond for t in (self.vote_time, self.vote_close_time, self.reveal_time) if t is not None):
             raise ValueError("local minutes required")
-        if self.vote_time >= self.reveal_time:
+        if (self.vote_time >= self.reveal_time or self.vote_close_time is not None
+                and not time.min < self.vote_close_time < self.reveal_time):
             raise ValueError("schedule")
         if any(x is not None for x in (self.minimum, self.maximum, self.currency)):
             if (self.currency is None or self.minimum is None or not self.maximum
@@ -222,7 +224,7 @@ class PhotoTarget(Input):
 
 
 class Report(Input):
-    kind: Literal["mission", "photo", "note", "comment"]
+    kind: Literal["mission", "photo", "note", "comment", "final_note"]
     ref: Annotated[str, Field(pattern=r"^([a-f0-9]{32}|[1-9]|1[0-4])$")]
     reason: Literal["unsafe", "sexual", "abuse", "privacyRisk", "otherRisk"] = "otherRisk"
 
@@ -279,6 +281,33 @@ class Ballot(Input):
     favorite: MissionId | None = None
 
 
+class FinaleSchedule(Input):
+    vote_close_time: time | None = None
+    reveal_time: time
+
+    @model_validator(mode="after")
+    def local_minutes(self):
+        if any(value.tzinfo or value.second or value.microsecond
+               for value in (self.vote_close_time, self.reveal_time) if value is not None):
+            raise ValueError("local minutes required")
+        return self
+
+
+class FinalNoteInput(Input):
+    recipient: MissionId
+    body: Annotated[str, StringConstraints(strip_whitespace=True), Field(min_length=1, max_length=500, pattern=r"^[^\x00]*$")]
+
+
+class FinalNote(BaseModel):
+    id: str
+    body: str
+
+
+class FinalNotePage(BaseModel):
+    notes: list[FinalNote]
+    has_more: bool
+
+
 class Standing(BaseModel):
     player: str
     recipient: str | None
@@ -299,12 +328,16 @@ class Standing(BaseModel):
 
 class Finale(BaseModel):
     reveal: datetime
+    voting_closes: datetime
     upload_until: datetime
     expires: datetime
     voting: bool
     can_guess: bool
     can_upload: bool
     album_open: bool
+    can_send_notes: bool
+    notes_sent: int
+    note_limit: int
     ballot: Ballot | None = None
     standings: list[Standing] | None = None
 

@@ -7,7 +7,11 @@ const t = (key: string) => i18next.t(key);
 export function DailyTasks({play, hasRecipient, go}: {
   play: Play; hasRecipient: boolean; go: (view: View) => void;
 }) {
-  if (!play.day) return null;
+  const finale = play.finale;
+  const showVote = Boolean(finale && !finale.standings);
+  const voting = Boolean(finale?.voting);
+  const saved = Boolean(finale?.ballot);
+  if (!play.day && !showVote) return null;
 
   const sentToday = play.sent.filter(mission => mission.day === play.day);
   const receivedToday = play.received.filter(mission => mission.day === play.day);
@@ -24,14 +28,14 @@ export function DailyTasks({play, hasRecipient, go}: {
   const reviews = play.assigned_reviews?.length ?? 0;
   const compensation = (play.compensation ?? []).filter(m => m.status === "offered").length;
   const compensationReviews = play.compensation_reviews?.length ?? 0;
-  const pending = Number(canNote) + Number(canAssign) + completing + evaluating + reviews
-    + compensation + compensationReviews;
+  const pending = (play.day ? Number(canNote) + Number(canAssign) + completing + evaluating + reviews
+    + compensation + compensationReviews : 0) + Number(voting && !saved);
 
   const assignStatus = !hasRecipient ? "taskUnavailable"
     : !canAssign ? "completeDay"
     : minimumMet ? "taskOptionalMission" : "taskRequiredMission";
 
-  const tasks = [
+  const ordinaryTasks = [
     {key: "taskSendNote", view: "sent", state: play.sent_note ? "done" : canNote ? "pending" : "waiting",
       detail: t(play.sent_note ? "taskNoteEarned" : canNote ? "taskNoteOptional" : "taskUnavailable")},
     {key: "taskAssign", view: "assigned", state: assigned === assignments ? "done" : canAssign ? "pending" : "waiting",
@@ -46,6 +50,11 @@ export function DailyTasks({play, hasRecipient, go}: {
       detail: i18next.t("secondReviewPendingCount", {count: reviews})} as const] : []),
   ] as const;
 
+  const tasks = [
+    ...(play.day ? ordinaryTasks : []),
+    ...(showVote ? [{key: "voting", view: "voting", state: saved ? "done" : voting ? "pending" : "waiting",
+      detail: t(saved ? (voting ? "voteSavedEditable" : "voteSaved") : voting ? "voteTask" : "votingEnded")} as const] : []),
+  ];
   return <section className="daily-tasks">
     <div className="daily-tasks-heading">
       <h2>{t("todayTasks")}</h2>
