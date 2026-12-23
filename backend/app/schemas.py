@@ -167,9 +167,12 @@ class DayInput(Input):
     day: int = Field(strict=True, ge=1, le=14)
 
 
+NoteBody = Annotated[str, StringConstraints(strip_whitespace=True),
+                     Field(min_length=1, max_length=500, pattern=r"^[^\x00]*$")]
+
+
 class Note(DayInput):
-    body: Annotated[str, StringConstraints(strip_whitespace=True),
-                    Field(min_length=1, max_length=500, pattern=r"^[^\x00]*$")]
+    body: NoteBody
     sweet: Sweet | None = None
 
 
@@ -295,12 +298,14 @@ class FinaleSchedule(Input):
 
 class FinalNoteInput(Input):
     recipient: MissionId
-    body: Annotated[str, StringConstraints(strip_whitespace=True), Field(min_length=1, max_length=500, pattern=r"^[^\x00]*$")]
+    body: NoteBody
+    sweet: Sweet | None = None
 
 
 class FinalNote(BaseModel):
     id: str
     body: str
+    sweet: Sweet | None = None
 
 
 class FinalNotePage(BaseModel):

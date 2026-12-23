@@ -144,8 +144,15 @@ def send_final_note(body: s.FinalNoteInput, identity=Depends(room_session), now:
             raise HTTPException(409, "finalNotesLimit")
         note_id = uuid4().hex
         db.execute(final_notes.insert().values(id=note_id, room_id=room.id, sender=me.id,
-            recipient=recipient, slot=slot, body=body.body, created_at=now))
+            recipient=recipient, slot=slot, body=body.body, sweet=body.sweet, created_at=now))
         notify(db, room.id, recipient, "final_note_received", note_id, now)
+
+
+def visible_final_notes(room):
+    blocked = select(reports.c.ref).where(reports.c.room_id == room.id, reports.c.kind == "final_note",
+                                          reports.c.action.is_distinct_from("dismiss"))
+    return select(final_notes.c.id, final_notes.c.body, final_notes.c.sweet).where(
+        final_notes.c.room_id == room.id, final_notes.c.id.not_in(blocked))
 
 
 @router.get("/final-notes")
@@ -153,13 +160,18 @@ def final_note_page(offset: int = Query(0, ge=0), limit: int = Query(14, ge=0, l
                     identity=Depends(room_session), pool: Engine = Depends(engine)) -> s.FinalNotePage:
     with read_snapshot(pool) as db:
         room, me = authenticate_read(db, identity)
-        blocked = select(reports.c.ref).where(reports.c.room_id == room.id, reports.c.kind == "final_note",
-                                               reports.c.action.is_distinct_from("dismiss"))
-        rows = db.execute(select(final_notes.c.id, final_notes.c.body).where(final_notes.c.room_id == room.id,
-            final_notes.c.recipient == me.id, final_notes.c.id.not_in(blocked))
-            .order_by(final_notes.c.created_at, final_notes.c.id).offset(offset).limit(limit + 1)).all()
-        return s.FinalNotePage(notes=[s.FinalNote(id=row.id, body=row.body) for row in rows[:limit]],
-                               has_more=len(rows) > limit)
+        rows = db.execute(visible_final_notes(room).where(final_notes.c.recipient == me.id)
+            .order_by(final_notes.c.created_at, final_notes.c.id).offset(offset).limit(limit + 1)).mappings().all()
+        return s.FinalNotePage(notes=[s.FinalNote(**row) for row in rows[:limit]], has_more=len(rows) > limit)
+
+
+@router.get("/final-notes/sent")
+def sent_final_notes(identity=Depends(room_session), pool: Engine = Depends(engine)) -> list[s.FinalNote]:
+    with read_snapshot(pool) as db:
+        room, me = authenticate_read(db, identity)
+        rows = db.execute(visible_final_notes(room).where(final_notes.c.sender == me.id)
+            .order_by(final_notes.c.slot.desc()).limit(FINAL_NOTE_LIMIT)).mappings()
+        return [s.FinalNote(**row) for row in rows]
 
 
 def check_meeting(pool, identity, now, jpeg=None):

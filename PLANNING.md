@@ -127,6 +127,8 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 - Added editable final-day ballots, host controls for upcoming closing and reveal times, and compact private Home cards. Revision `0014_grand_finale` preserves the legacy voting close for existing rooms and leaves the activity cutoff unchanged.
 - Verified 78 SQLite tests, 18 frontend tests, the frontend production build, EN/ES/TR static renders and offline PostgreSQL migration SQL. Live PostgreSQL migration, the concurrent final-slot test and manual multiplayer checks are [pending](README.md#the-grand-finale).
 
+- The finale note form now shares the ordinary gift picker. Gift IDs appear in private sent and received histories, with an envelope fallback for existing notes. Revision `0015_finale_note_gifts` passed the SQLite compatibility check and PostgreSQL offline SQL rendering. Focused verification passed 3 SQLite tests, 18 frontend tests, EN/ES/TR picker and contrast checks, and the production build.
+
 ## Minimal implementation design (proposed)
 
 Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/auth, missions, scoring/settlement, moderation and results. No generic game engine.

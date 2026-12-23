@@ -1620,6 +1620,10 @@ def test_finale_notes_remain_private_unscored_and_moderatable(client, pair, pool
     def inbox(key, query=""):
         return client.get("/api/final-notes" + query, headers=headers(key)).json()
 
+    def sent(key):
+        return client.get("/api/final-notes/sent", headers=headers(key))
+
+    assert sent(outsider | {"room_id": giver["room_id"]}).status_code == 403
     at(5, 20)
     assert post(client, giver, "final-notes", recipient=r, body="Too soon").status_code == 409
     at(5, 21)
@@ -1627,10 +1631,13 @@ def test_finale_notes_remain_private_unscored_and_moderatable(client, pair, pool
     assert post(client, giver, "final-notes", recipient="a" * 32, body="Other room").status_code == 422
     assert client.get("/api/final-notes", headers=headers(outsider | {"room_id": giver["room_id"]})).status_code == 403
 
+    assert post(client, giver, "final-notes", recipient=r, body="Invalid gift", sweet="unknown_gift").status_code == 422
+
     scores = [play(client, key)["score"] for key in pair]
     for slot in range(50):
         target = h if slot == 25 else r
-        assert post(client, giver, "final-notes", recipient=target, body=f"Special {slot}").status_code == 204
+        gift = {} if target == h else {"sweet": "heartHands"}
+        assert post(client, giver, "final-notes", recipient=target, body=f"Special {slot}", **gift).status_code == 204
     assert post(client, giver, "final-notes", recipient=h, body="Over quota").status_code == 409
     assert play(client, giver)["finale"]["notes_sent"] == 50
     assert [play(client, key)["score"] for key in pair] == scores
@@ -1640,16 +1647,19 @@ def test_finale_notes_remain_private_unscored_and_moderatable(client, pair, pool
     assert len(first["notes"]) == 14 and first["has_more"]
     assert len(inbox(receiver, "?offset=42")["notes"]) == 7
     assert inbox(giver) == {"notes": [], "has_more": False}
-    assert len(inbox(host)["notes"]) == 1
+    legacy_note, = inbox(host)["notes"]
+    assert legacy_note["sweet"] is None
     note = first["notes"][0]
-    assert set(note) == {"id", "body"}
+    assert set(note) == {"id", "body", "sweet"} and note["sweet"] == "heartHands"
+    assert note in sent(giver).json() and legacy_note in sent(giver).json()
+    assert len(sent(giver).json()) == 50 and sent(receiver).json() == [] and sent(host).json() == []
     assert post(client, host, "reports", kind="final_note", ref=note["id"]).status_code == 404
     assert post(client, receiver, "reports", kind="final_note", ref=note["id"]).status_code == 204
-    assert note not in inbox(receiver)["notes"]
+    assert note not in inbox(receiver)["notes"] and note not in sent(giver).json()
     case, = play(client, host)["cases"]
     assert case["kind"] == "final_note" and case["content"] == {"custom": note["body"]}
     assert post(client, host, "resolve", id=case["id"], action="dismiss").status_code == 204
-    assert note in inbox(receiver)["notes"]
+    assert note in inbox(receiver)["notes"] and note in sent(giver).json()
     with pool.connect() as db:
         assert db.scalar(select(func.count()).select_from(final_notes)) == 50
         assert db.scalar(select(func.count()).select_from(notifications)
@@ -1657,7 +1667,7 @@ def test_finale_notes_remain_private_unscored_and_moderatable(client, pair, pool
 
     at(6, 18)  # After reveal, before midnight
     assert play(client, receiver)["finale"]["standings"]
-    assert inbox(receiver)["notes"][0] == note
+    assert inbox(receiver)["notes"][0] == note and note in sent(giver).json()
     assert post(client, receiver, "final-notes", recipient=h, body="Still today").status_code == 204
     at(6, 21)
     assert not play(client, receiver)["finale"]["can_send_notes"]

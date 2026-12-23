@@ -22,7 +22,7 @@ Room states: lobby → active → voting → revealed → archived/expired. **De
 
 Optional one anonymous note per sender per game day, to assigned Cool Friend only. Non-empty text; optional predefined sweet asset (donut, candy, chocolate, coffee etc.). No extra sweet points. **Default:** max 500 characters, no free-form chat, replies, media attachments, or edits after sending. The one-note limit supersedes earlier brainstorming about chat.
 
-On the final calendar day in the room timezone, each active participant may send up to 50 special notes to other active participants, including repeat recipients. Special notes have no scoring effect and use a separate quota. They remain anonymous after reveal and follow the same safety-report workflow as ordinary notes.
+On the final calendar day in the room timezone, each active participant may send up to 50 special notes to other active participants, including repeat recipients. Special notes can carry the same optional virtual gifts as ordinary notes. They have no scoring effect and use a separate quota. They remain anonymous after reveal and follow the same safety-report workflow as ordinary notes.
 
 ## Missions
 

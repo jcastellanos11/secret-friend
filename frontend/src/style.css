@@ -518,12 +518,50 @@ main > .loading-slow {
 .finale-voting { background: #f2eafe; color: #502a7c; border: 1px solid #d6b9f4; }
 .finale-voting .primary { background: #613796; color: white; }
 .saved-ballot { display: grid; gap: .2rem; padding: .5rem .7rem; border: 1px solid currentColor; border-radius: .7rem; }
-.finale-coral { background: #fff0ec; color: #8b3b40; border: 1px solid #efa9a3; }
+.finale-coral {
+  --finale-bg: #fff0ec;
+  --finale-text: #682d35;
+  --finale-field: #fffaf8;
+  --finale-placeholder: #79535a;
+  --finale-border: #a35858;
+  --finale-selected: #ffe0d8;
+  color-scheme: light;
+  background: var(--finale-bg);
+  color: var(--finale-text);
+  border: 1px solid var(--finale-border);
+}
+.letter.finale-coral { border-top: .4rem solid #e7634a; }
+.finale-coral :is(p, small, details) { color: inherit; }
+.finale-coral :is(select, textarea, .panel, button:not(.primary)) {
+  background: var(--finale-field);
+  color: var(--finale-text);
+}
+.finale-coral :is(select, textarea) { border: 1px solid var(--finale-border); }
+.finale-coral select:invalid, .finale-coral option:disabled, .finale-coral textarea::placeholder {
+  color: var(--finale-placeholder);
+  opacity: 1;
+}
+.finale-coral option:not(:disabled) { color: var(--finale-text); background: var(--finale-field); }
+.finale-coral .avatar span { background: var(--finale-field); }
+.finale-coral .avatar input:checked + span {
+  background: var(--finale-selected);
+  border-color: var(--finale-border);
+}
+.finale-coral :focus-visible, .finale-coral input:focus-visible + span { outline-color: var(--finale-text); }
+.jar-history-gift[data-finale=true] { background: #ffc6bf; border-radius: .5rem; padding: .15rem .25rem; }
 .jar-gift[data-finale=true] { background: radial-gradient(#ffc6bf, #f5827b88 53%, transparent 73%); }
 .jar-gift[data-finale=true][data-new=true] { text-shadow: 0 0 6px white, 0 0 12px #ed6662; }
 .jar-pages { display: flex; align-items: center; justify-content: center; gap: .5rem; }
 @media (prefers-color-scheme: dark) {
   .finale-voting { background: #34224d; color: #f2eafe; border-color: #8262a4; }
   .finale-voting .primary { background: #8953c0; }
-  .finale-coral { background: #4d2b36; color: #ffded9; border-color: #a65963; }
+  .finale-coral {
+    --finale-bg: #4d2b36;
+    --finale-text: #ffede9;
+    --finale-field: #30202b;
+    --finale-placeholder: #d6aeb8;
+    --finale-border: #da8990;
+    --finale-selected: #663642;
+    color-scheme: dark;
+  }
 }

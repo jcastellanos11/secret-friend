@@ -29,6 +29,7 @@ export type Settings = {
 };
 type Player = { nickname: string; avatar: string };
 export type DailyNote = {day: number; body: string; sweet: import("./gifts").Sweet | null};
+export type FinalNote = Pick<DailyNote, "body" | "sweet"> & {id: string};
 type Prompt = Record<string, string>;
 export type Mission = {
   id: string; day: number; prompt: Prompt; rating: number | null; deadline: string | null;

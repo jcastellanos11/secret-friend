@@ -156,6 +156,7 @@ final_notes = sa.Table(
     sa.Column("recipient", sa.String(32), nullable=False),
     sa.Column("slot", sa.Integer, nullable=False),
     sa.Column("body", sa.String(500), nullable=False),
+    sa.Column("sweet", sa.String(16)),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(["room_id", "sender"], ["players.room_id", "players.id"]),
     sa.ForeignKeyConstraint(["room_id", "recipient"], ["players.room_id", "players.id"]),

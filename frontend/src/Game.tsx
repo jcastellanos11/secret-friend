@@ -1,10 +1,10 @@
 import { ConfirmButton } from "./Confirmation";
-import { LoadingButton } from "./Spinner";
+import { LoadingButton, LoadingStatus, useSlowRequest } from "./Spinner";
 import { ScoreHistory } from "./ScoreHistory";
 import { DailyTasks } from "./DailyTasks";
 import { useEffect, useId, useState } from "react";
 import i18next from "i18next";
-import type { Dashboard, Mission, Play, SecondReviewResult } from "./api";
+import { request, restoreSession, type Dashboard, type FinalNote, type Mission, type Play, type SecondReviewResult } from "./api";
 import { SurpriseJar } from "./SurpriseJar";
 import { gifts, giftGroups } from "./gifts";
 import { Photo, Report, type Action } from "./Safety";
@@ -12,6 +12,24 @@ import { Photo, Report, type Action } from "./Safety";
 const t = (key: string) => i18next.t(key);
 
 const text = (prompt: Mission["prompt"]) => prompt.custom ?? prompt[i18next.language] ?? prompt.en;
+
+function GiftPicker() {
+  return <fieldset>
+    <legend>{t("sweet")}</legend>
+    <label className="flex items-center gap-2">
+      <input type="radio" name="sweet" value="" defaultChecked />{t("none")}
+    </label>
+    {Object.entries(giftGroups).map(([category, group]) => <div key={category}>
+      <small className="my-2">{t(category)}</small>
+      <div className="grid grid-cols-4 sm:grid-cols-8 gap-1">
+        {Object.entries(group).map(([key, icon]) => <label className="avatar" key={key}>
+          <input className="sr-only" type="radio" name="sweet" value={key} aria-label={t(key)} />
+          <span title={t(key)}>{icon}</span>
+        </label>)}
+      </div>
+    </div>)}
+  </fieldset>;
+}
 
 function NoteForm({ day, action }: {day: number; action: Action}) {
   return <form className="panel" onSubmit={e => {
@@ -21,23 +39,43 @@ function NoteForm({ day, action }: {day: number; action: Action}) {
   }}>
     <label>{t("note")}<textarea name="body" required maxLength={500} rows={3} /></label>
     <small>{t("anonymous")}</small>
-    <fieldset>
-      <legend>{t("sweet")}</legend>
-      <label className="flex items-center gap-2">
-        <input type="radio" name="sweet" value="" defaultChecked />{t("none")}
-      </label>
-      {Object.entries(giftGroups).map(([category, group]) => <div key={category}>
-        <small className="my-2">{t(category)}</small>
-        <div className="grid grid-cols-4 sm:grid-cols-8 gap-1">
-          {Object.entries(group).map(([key, icon]) => <label className="avatar" key={key}>
-            <input className="sr-only" type="radio" name="sweet" value={key} aria-label={t(key)} />
-            <span title={t(key)}>{icon}</span>
-          </label>)}
-        </div>
-      </div>)}
-    </fieldset>
+    <GiftPicker />
     <LoadingButton actionKey="notes" className="primary">{t("sendNote")}</LoadingButton>
   </form>;
+}
+
+function FinalSentNotes({roomId, revision, empty}: {roomId: string; revision: number; empty: boolean}) {
+  const [notes, setNotes] = useState<FinalNote[]>();
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const loading = !notes && !failed;
+  const slow = useSlowRequest(loading);
+  useEffect(() => {
+    const controller = new AbortController();
+    request<FinalNote[]>("final-notes/sent", undefined, restoreSession(), roomId, controller.signal)
+      .then(items => {
+        if (controller.signal.aborted) return;
+        setNotes(items);
+        setFailed(false);
+      }, () => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [roomId, revision, retry]);
+
+  return <>
+    {loading && <LoadingStatus slow={slow} />}
+    {failed && <button onClick={() => {
+      setFailed(false);
+      setRetry(value => value + 1);
+    }}>{t("tryAgain")}</button>}
+    {empty && notes?.length === 0 && !failed && <p>{t("noNotes")}</p>}
+    {notes?.map(note => <blockquote key={note.id} className="finale-coral">
+      <small>{t("final_note")}</small>
+      <span aria-label={t(note.sweet ?? "letter")} role="img" className="text-3xl">{gifts[note.sweet ?? "letter"]}</span>
+      <p className="whitespace-pre-wrap">{note.body}</p>
+    </blockquote>)}
+  </>;
 }
 
 function OfferForm({ play, action }: {play: Play; action: Action}) {
@@ -402,7 +440,7 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
         {finale?.can_send_notes ? <form key={finale.notes_sent} className="panel finale-coral" onSubmit={event => {
           event.preventDefault();
           const fields = new FormData(event.currentTarget);
-          action("final-notes", {recipient: fields.get("recipient"), body: fields.get("body")});
+          action("final-notes", {recipient: fields.get("recipient"), body: fields.get("body"), sweet: fields.get("sweet") || null});
         }}>
           <h2>{t("sendFinalNote")}</h2>
           <p>{t("finalNoteHelp")}</p>
@@ -415,7 +453,8 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
                   <option key={member.id} value={member.id}>{member.avatar} {member.nickname}</option>)}
               </select>
             </label>
-            <label>{t("note")}<textarea name="body" maxLength={500} required /></label>
+            <label>{t("note")}<textarea name="body" maxLength={500} rows={3} required /></label>
+            <GiftPicker />
             <LoadingButton actionKey="final-notes" className="primary">{t("sendFinalNote")}</LoadingButton>
           </> : <p>{t("finalNotesLimit")}</p>}
         </form> : <p>{t("finalNotesClosed")}</p>}
@@ -431,7 +470,8 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
       {tabs}
       {recipient && day > 0 && (play.sent_note ? <p>{t("note_sent")}</p> :
         <NoteForm day={day} action={action} />)}
-      {!list.length && <p>{t("noNotes")}</p>}
+      {play.finale ? <FinalSentNotes key={roomId} roomId={roomId} revision={roomRefresh} empty={!list.length} />
+        : !list.length && <p>{t("noNotes")}</p>}
       {list.map(n => <blockquote key={n.day}>
         <small>{t("day")} {n.day}</small>
         {n.sweet && <span aria-label={t(n.sweet)} role="img" className="text-3xl">{gifts[n.sweet]}</span>}

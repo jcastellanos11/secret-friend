@@ -2,16 +2,17 @@ import { ShareJar } from "./ShareJar";
 import { jarHeight, jarImage, jarSlots, jarWidth } from "./jarArtwork";
 import { useEffect, useRef, useState } from "react";
 import i18next from "i18next";
-import { request, restoreSession, type DailyNote } from "./api";
+import { request, restoreSession, type DailyNote, type FinalNote } from "./api";
 import { LoadingStatus, useSlowRequest } from "./Spinner";
 import { gifts } from "./gifts";
 import { Report, type Action } from "./Safety";
 
 const t = (key: string) => i18next.t(key);
 const icon = (note: DailyNote) => gifts[note.sweet ?? "letter"];
+const label = (note: JarNote) => [note.finalId && t("final_note"), t(note.sweet ?? "letter")].filter(Boolean).join(" · ");
 
 type JarNote = DailyNote & {key: string; finalId?: string};
-type FinalPage = {notes: {id: string; body: string}[]; has_more: boolean};
+type FinalPage = {notes: FinalNote[]; has_more: boolean};
 
 function Letter({note, close, action}: {note: JarNote; close: () => void; action: Action}) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -67,7 +68,7 @@ export function SurpriseJar({notes, roomId, memberId, profile, finalDay, revisio
     return () => controller.abort();
   }, [finalDay, offset, limit, ordered.length, start, revision, retry, roomId]);
   const visible: JarNote[] = [...ordinary, ...(current?.data?.notes ?? []).map(note => ({
-    day: finalDay!, body: note.body, sweet: null, key: `final:${note.id}`, finalId: note.id,
+    day: finalDay!, body: note.body, sweet: note.sweet, key: `final:${note.id}`, finalId: note.id,
   }))];
   const next = ordered.length > start + jarSlots.length || current?.data?.has_more;
   const letter = visible.find(note => note.key === selected);
@@ -104,7 +105,7 @@ export function SurpriseJar({notes, roomId, memberId, profile, finalDay, revisio
           <img src={jarImage} alt="" width={jarWidth} height={jarHeight} />
           {visible.map((note, i) => <button key={note.key} className="jar-gift"
             data-new={!isRead(note.key)} data-finale={Boolean(note.finalId)} aria-haspopup="dialog"
-            aria-label={`${t("day")} ${note.day}, ${t(note.finalId ? "final_note" : note.sweet ?? "letter")}, ${status(note.key)}`}
+            aria-label={`${t("day")} ${note.day}, ${label(note)}, ${status(note.key)}`}
             style={{left: jarSlots[i][0] + "%", top: jarSlots[i][1] + "%"}}
             onClick={() => open(note.key)}><span>{icon(note)}</span></button>)}
         </div>
@@ -125,8 +126,8 @@ export function SurpriseJar({notes, roomId, memberId, profile, finalDay, revisio
       <ol className="mt-2">{visible.map(note => <li key={note.key} className="py-1">
         <button className="flex w-full items-center gap-3 text-left" aria-haspopup="dialog"
           onClick={() => open(note.key)}>
-          <span aria-hidden="true" className="text-2xl">{icon(note)}</span>
-          {t("day")} {note.day} · {t(note.finalId ? "final_note" : note.sweet ?? "letter")}
+          <span aria-hidden="true" data-finale={Boolean(note.finalId)} className="jar-history-gift text-2xl">{icon(note)}</span>
+          {t("day")} {note.day} · {label(note)}
           <small className="ml-auto">{status(note.key)}</small>
         </button>
       </li>)}</ol>
