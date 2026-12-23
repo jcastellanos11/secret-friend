@@ -153,6 +153,11 @@ def play_view(db, room, me, now, incoming_pair, outgoing_pair, *, include_galler
         score=scoring.total(db, room, me.id),
         sent=visible(room, sent, photos, now),
         received=visible(room, inbox, photos, now, can_replace=bool(day) and not incoming_suspended),
+        mission_limits=s.MissionLimits(
+            assigned=min(scoring.occupied_slots(today), scoring.MAX_DAILY_ASSIGNMENTS),
+            assignments=scoring.MAX_DAILY_ASSIGNMENTS,
+            completions_left=max(0, scoring.MAX_COMPLETED - scoring.completions(room, day, inbox)) if day else 0,
+            rejections_left=max(0, scoring.MAX_REJECTED - scoring.declines(room, day, inbox)) if day else 0),
         next_attempt=len(today) + 1 if available else None,
         choices=choices, suggestion=secrets.choice(list(choices)) if choices else None,
     )
@@ -241,8 +246,10 @@ def decide(body: s.Decision, identity=Depends(room_session), now: datetime = Dep
             scoring.score(db, room, m.giver, day, "reverse:" + m.id, -scoring.ASSIGN, now)
         else:
             state = "rejected"
-            notify(db, room.id, m.giver, "mission_rejected", m.id, now)
             rejected = scoring.declines(room, day, mission_list(db, room, m.giver))
+            if rejected >= scoring.MAX_REJECTED:
+                raise HTTPException(409, "missionRejectionLimit")
+            notify(db, room.id, m.giver, "mission_rejected", m.id, now)
             if rejected + 1 == scoring.MAX_REJECTED:
                 for player, role in [(me.id, "received"), (m.giver, "sent")]:
                     scoring.score(db, room, player, day, "triple:" + role, scoring.TRIPLE_DECLINE, now)
@@ -287,6 +294,8 @@ def check_upload(pool, identity, mid, now, images=None, *, replacing=False):
                 remove_photo_interactions(db, room.id, photo_id)
             return
         require(m, "accepted")
+        if scoring.completions(room, day, mission_list(db, room, m.giver)) >= scoring.MAX_COMPLETED:
+            raise HTTPException(409, "missionCompletionLimit")
         if images is not None:
             db.execute(evidence.insert().values(mission_id=m.id, photo_id=uuid4().hex,
                 jpeg=images.jpeg, thumbnail=images.thumbnail, image_version=uuid4().hex))

@@ -60,6 +60,7 @@ export type GalleryInteractions = {
 };
 export type GalleryEntry = Player & {id: string; day: number | null; image_version?: string | null} & GalleryInteractions;
 export type Play = {
+  mission_limits: {assigned: number; assignments: number; completions_left: number; rejections_left: number};
   compensation: CompensationMission[];
   compensation_reviews: {id: string; prompt: Prompt; deadline: string}[];
   compensation_checkpoint: string | null;

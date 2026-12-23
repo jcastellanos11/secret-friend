@@ -2,7 +2,7 @@
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 
 from .awards import standings
 from . import compensation
@@ -19,6 +19,7 @@ MISSED_ASSIGNMENT = -3
 NO_MISSION = 5
 TRIPLE_DECLINE = -5
 MAX_COMPLETED = MAX_REJECTED = 3
+MAX_DAILY_ASSIGNMENTS = 3
 MAX_ATTEMPTS = 8
 PENDING = {"offered", "accepted", "submitted"}
 
@@ -74,11 +75,18 @@ def declines(room, day, missions):
     return sum(m.status == "rejected" and on_day(room, day, m.resolved_at, m.day) for m in missions)
 
 
+def completions(room, day, missions):
+    return sum(m.status in ("submitted", "rated", "auto_rated")
+               and on_day(room, day, m.submitted_at, m.day) for m in missions)
+
+
+def occupied_slots(today):
+    return sum(m.status not in ("rejected", "protected") for m in today)
+
+
 def can_offer(room, day, missions, today):
     return (len(today) < MAX_ATTEMPTS
-            and not any(m.status in PENDING for m in missions)
-            and sum(m.status in ("rated", "auto_rated")
-                    and on_day(room, day, m.submitted_at, m.day) for m in missions) < MAX_COMPLETED
+            and occupied_slots(today) < MAX_DAILY_ASSIGNMENTS
             and declines(room, day, missions) < MAX_REJECTED)
 
 
@@ -116,22 +124,14 @@ def settle_day(db, room, day, now, governed):
         missions.c.room_id == room.id, missions.c.day == day)).all()
     assigned = {m.giver for m in attempts}
     valid = {m.giver for m in attempts if m.status != "protected"}
-    blocked_givers = set(db.scalars(select(missions.c.giver).where(
-        missions.c.room_id == room.id, missions.c.day < day,
-        or_(missions.c.status.in_(PENDING), missions.c.resolved_at >= cutoff(room, day)))))
-    if governed and day == room.days:
-        checkpoint = compensation.final_checkpoint(room)
+    blocked_givers = set()
+    if governed and day == room.days and compensation.final_checkpoint(room) == day_start(room, day):
         fully_reserved = select(compensation_missions.c.player_id).where(
             compensation_missions.c.room_id == room.id, compensation_missions.c.source_day == day
         ).group_by(compensation_missions.c.player_id).having(func.count() == compensation.OPPORTUNITIES)
         reserved_givers = select(assignments.c.giver).where(
             assignments.c.room_id == room.id, assignments.c.recipient.in_(fully_reserved))
-        if checkpoint == day_start(room, day):
-            blocked_givers.update(db.scalars(reserved_givers))
-        else:
-            blocked_givers.update(db.scalars(select(missions.c.giver).where(
-                missions.c.room_id == room.id, missions.c.giver.in_(reserved_givers), missions.c.day < day,
-                or_(missions.c.status.in_(PENDING), missions.c.resolved_at >= checkpoint))))
+        blocked_givers.update(db.scalars(reserved_givers))
     events = []
     for pair in pairs:
         if pair.suspended or pair.giver in valid:

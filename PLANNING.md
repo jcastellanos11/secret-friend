@@ -116,6 +116,11 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 - The Gallery tab owns its feed and image requests. The grid loads private thumbnails and the carousel loads the selected full image. Revision `0012_gallery_thumbnails` adds nullable storage fields. The optional maintenance pass defaults to preview and backs up original JPEGs before replacing them.
 - Verified with 28 targeted SQLite tests, 18 frontend tests, the production build and offline PostgreSQL migration rendering. Live migration and hosted image sizes remain unverified.
 
+## Independent ordinary mission slots
+
+- Three ordinary assignment slots per room-local day can be used in parallel. Earlier pending missions retain their deadlines and leave the new day's slots available. Assignment still uses the room lock and unique attempt IDs. Revision `0013_parallel_missions` removes the former single-pending constraint without rewriting data.
+- Verified with 26 focused SQLite tests, 18 frontend tests, static EN/ES/TR progress checks and the production build. The PostgreSQL migration SQL rendered offline. Live migration and row-lock concurrency tests remain pending.
+
 ## Minimal implementation design (proposed)
 
 Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/auth, missions, scoring/settlement, moderation and results. No generic game engine.

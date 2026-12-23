@@ -11,14 +11,11 @@ export function DailyTasks({play, hasRecipient, go}: {
 
   const sentToday = play.sent.filter(mission => mission.day === play.day);
   const receivedToday = play.received.filter(mission => mission.day === play.day);
-  // Protected cancellations do not satisfy the daily assignment requirement.
-  const assigned = sentToday.filter(mission => mission.status !== "protected").length;
-  const progress = Math.min(assigned, 3);
+  const {assigned, assignments, completions_left} = play.mission_limits;
+  const minimumMet = sentToday.some(mission => mission.status !== "protected");
   const canAssign = hasRecipient && play.next_attempt !== null;
-  const waiting = play.sent.find(mission =>
-    mission.status === "offered" || mission.status === "accepted" || mission.status === "submitted");
   const completing = play.received.filter(mission =>
-    mission.status === "offered" || mission.status === "accepted").length;
+    mission.status === "offered" || (mission.status === "accepted" && completions_left > 0)).length;
   const evaluating = play.sent.filter(mission =>
     mission.status === "submitted" && !play.hidden_photos.includes(mission.id)).length;
   const completed = receivedToday.some(mission => mission.status === "rated" || mission.status === "auto_rated");
@@ -31,15 +28,13 @@ export function DailyTasks({play, hasRecipient, go}: {
     + compensation + compensationReviews;
 
   const assignStatus = !hasRecipient ? "taskUnavailable"
-    : waiting ? waiting.status === "submitted" && play.hidden_photos.includes(waiting.id)
-      ? "taskAwaitingReview" : waiting.status
     : !canAssign ? "completeDay"
-    : assigned ? "taskOptionalMission" : "taskRequiredMission";
+    : minimumMet ? "taskOptionalMission" : "taskRequiredMission";
 
   const tasks = [
     {key: "taskSendNote", view: "sent", state: play.sent_note ? "done" : canNote ? "pending" : "waiting",
       detail: t(play.sent_note ? "taskNoteEarned" : canNote ? "taskNoteOptional" : "taskUnavailable")},
-    {key: "taskAssign", view: "assigned", state: canAssign ? "pending" : assigned && !waiting ? "done" : "waiting",
+    {key: "taskAssign", view: "assigned", state: assigned === assignments ? "done" : canAssign ? "pending" : "waiting",
       detail: t(assignStatus)},
     {key: "taskComplete", view: "missions", state: completing ? "pending" : completed ? "done" : "waiting",
       detail: i18next.t("taskCompletionCount", {count: completing})},
@@ -64,9 +59,9 @@ export function DailyTasks({play, hasRecipient, go}: {
         <span className="sr-only"> · {t("taskState_" + task.state)}</span>
         <small>{task.detail}</small>
         {task.key === "taskAssign" &&
-          <progress value={progress} max={3} aria-label={t("taskAssignmentProgress")} />}
+          <progress value={assigned} max={assignments} aria-label={t("taskAssignmentProgress")} />}
       </span>
-      {task.key === "taskAssign" && <span className="daily-task-count">{progress}/3</span>}
+      {task.key === "taskAssign" && <span className="daily-task-count">{assigned}/{assignments}</span>}
       <span aria-hidden="true">→</span>
     </button>)}
   </section>;

@@ -103,7 +103,7 @@ def test_evidence_and_mixed_limit(client, pair):
     for _ in range(2):
         mid = offer(client, giver)
         assert decision(client, recipient, mid, "reject").status_code == 204
-    for _ in range(3):
+    for index in range(3):
         mid = offer(client, giver)
         url = "/api/evidence/" + mid
         assert decision(client, giver, mid, "accept").status_code == 404
@@ -120,8 +120,7 @@ def test_evidence_and_mixed_limit(client, pair):
         assert photo.headers["cache-control"] == "no-store"
         assert b"private" not in photo.content
         assert Image.open(BytesIO(photo.content)).width == 1200
-        assert not play(client, giver)["next_attempt"]
-        assert post(client, giver, "missions", day=1, attempt=4, custom="again").status_code == 409
+        assert play(client, giver)["next_attempt"] == (4 + index if index < 2 else None)
         assert rate_photo(client, recipient, mid, 5).status_code == 404
         assert rate_photo(client, giver, mid, 6).status_code == 422
         assert rate_photo(client, giver, mid, 5).status_code == 204
@@ -129,6 +128,68 @@ def test_evidence_and_mixed_limit(client, pair):
     assert play(client, giver)["score"] == 5
     assert play(client, recipient)["score"] == 15
     assert play(client, giver)["next_attempt"] is None
+
+
+def test_parallel_assignments_release_declined_slots_and_keep_quota(client, pair):
+    giver, recipient, _ = pair
+    assert play(client, giver)["mission_limits"]["assigned"] == 0
+    ids = []
+    for count in range(1, 4):
+        ids.append(offer(client, giver))
+        assert play(client, giver)["mission_limits"]["assigned"] == count
+    assert play(client, giver)["next_attempt"] is None
+    assert post(client, giver, "missions", day=1, attempt=4, custom="Too many").status_code == 409
+    assert {mission["id"] for mission in play(client, recipient)["received"]} == set(ids)
+    submit(client, recipient, ids[0])
+    assert decision(client, recipient, ids[1], "reject").status_code == 204
+    assert play(client, giver)["mission_limits"]["assigned"] == 2
+    replacement = offer(client, giver)
+    submit(client, recipient, replacement)
+    assert decision(client, recipient, ids[2], "protect").status_code == 204
+    third = offer(client, giver)
+    submit(client, recipient, third)
+    assert play(client, recipient)["mission_limits"]["completions_left"] == 0
+    for mid in (replacement, ids[0], third):
+        assert rate_photo(client, giver, mid, 4).status_code == 204
+    assert play(client, recipient)["score"] == 12
+
+
+def test_parallel_carryover_keeps_daily_completion_and_rejection_limits(client, pair):
+    giver, recipient, _ = pair
+    at(2, 20)
+    old = [offer(client, giver) for _ in range(3)]
+    at(2, 21)
+    new = [offer(client, giver) for _ in range(3)]
+    for mid in old:
+        submit(client, recipient, mid)
+    assert decision(client, recipient, new[0], "accept").status_code == 204
+    response = client.post("/api/evidence/" + new[0], headers=headers(recipient), content=jpeg())
+    assert response.status_code == 409 and response.json()["detail"] == "missionCompletionLimit"
+    # Use the two ordinary replacement slots and keep an outstanding mission after the third rejection.
+    for mid in new[1:]:
+        assert decision(client, recipient, mid, "reject").status_code == 204
+    replacements = [offer(client, giver) for _ in range(2)]
+    assert decision(client, recipient, replacements[0], "reject").status_code == 204
+    assert play(client, giver)["next_attempt"] is None
+    assert play(client, recipient)["mission_limits"]["rejections_left"] == 0
+    response = decision(client, recipient, replacements[1], "reject")
+    assert response.status_code == 409 and response.json()["detail"] == "missionRejectionLimit"
+    assert decision(client, recipient, replacements[1], "protect").status_code == 204
+
+
+def test_expelled_giver_settles_all_parallel_submissions(client, pair):
+    giver, recipient, host = pair
+    mids = [offer(client, giver) for _ in range(3)]
+    for mid in mids[:2]:
+        submit(client, recipient, mid)
+    assert post(client, recipient, "reports", kind="mission", ref=mids[2], reason="unsafe").status_code == 204
+    case, = play(client, host)["cases"]
+    assert post(client, host, "resolve", id=case["id"], action="expel", confirmed=True).status_code == 204
+    view = play(client, recipient)
+    assert {m["id"]: m["status"] for m in view["received"]} == {
+        mids[0]: "auto_rated", mids[1]: "auto_rated", mids[2]: "protected",
+    }
+    assert view["score"] == 6
 
 
 def test_evidence_replacement_is_atomic_and_preserves_deadlines(client, pair, pool, monkeypatch):
@@ -269,6 +330,27 @@ def test_offline_and_final_settlement(client, pair, pool):
     assert play(client, recipient)["score"] == 3  # 0, then three +2 days, then -3
     with pool.connect() as db:
         assert sorted(db.scalars(select(settlements.c.day))) == [1, 2, 3, 4, 5]
+
+
+@pytest.mark.skipif(not POSTGRES, reason="requires PostgreSQL row locks")
+def test_simultaneous_assignment_cannot_overfill_last_slot(client, pair, pool):
+    from app.tables import missions, notifications
+
+    giver, _, _ = pair
+    offer(client, giver)
+    offer(client, giver)
+    barrier = Barrier(3)
+
+    def assign(attempt):
+        barrier.wait(timeout=5)
+        return post(client, giver, "missions", day=1, attempt=attempt, custom="Last slot").status_code
+
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        assert sorted(workers.map(assign, (3, 3, 4))) == [204, 409, 409]
+    with pool.connect() as db:
+        assert sorted(db.scalars(select(missions.c.attempt))) == [1, 2, 3]
+        assert len(db.scalars(select(score_events.c.event).where(score_events.c.event.startswith("assign:"))).all()) == 3
+        assert len(db.scalars(select(notifications.c.id).where(notifications.c.kind == "mission_assigned")).all()) == 3
 
 
 @pytest.mark.skipif(not POSTGRES, reason="requires PostgreSQL row locks")
@@ -801,21 +883,21 @@ def test_mission_carries_through_midnight_with_independent_deadlines(client, pai
     at(2, 21)
     view = play(client, giver)
     assert view["day"] == 2 and view["sent"][0]["status"] == "offered"
-    assert view["next_attempt"] is None
+    assert view["next_attempt"] == 1
     assert post(client, giver, "notes", day=2, body="New day").status_code == 204
-    assert post(client, giver, "missions", day=2, attempt=1, custom="Wait").status_code == 409
+    assert post(client, giver, "missions", day=2, attempt=1, custom="New assignment").status_code == 204
 
     at(3, 7)
     submit(client, recipient, mid)
-    assert play(client, giver)["sent"][0]["deadline"] == "2030-01-03T19:00:00Z"
+    assert next(m for m in play(client, giver)["sent"] if m["id"] == mid)["deadline"] == "2030-01-03T19:00:00Z"
     at(3, 18)
-    assert play(client, giver)["sent"][0]["status"] == "submitted"
+    assert next(m for m in play(client, giver)["sent"] if m["id"] == mid)["status"] == "submitted"
     deadline = at(3, 19)
     assert rate_photo(client, giver, mid, 5).status_code == 409
     run(pool, deadline)
     run(pool, deadline)
-    assert play(client, giver)["next_attempt"] == 1
-    assert play(client, recipient)["received"][0]["rating"] == 3
+    assert play(client, giver)["next_attempt"] == 2
+    assert next(m for m in play(client, recipient)["received"] if m["id"] == mid)["rating"] == 3
     with pool.connect() as db:
         assert db.scalars(select(score_events.c.amount).where(
             score_events.c.event == "missed_rating:" + mid)).all() == [-2]
@@ -841,7 +923,7 @@ def test_completion_expires_at_exact_deadline(client, pair):
     assert play(client, giver)["next_attempt"] == 1
 
 
-def test_final_cutoff_waives_short_evaluation_and_full_day_carryover_penalty(client, pair, pool):
+def test_final_cutoff_waives_short_evaluation_but_carryover_leaves_slots_open(client, pair, pool):
     from datetime import time
     from app.tables import rooms
 
@@ -852,7 +934,7 @@ def test_final_cutoff_waives_short_evaluation_and_full_day_carryover_penalty(cli
     mid = offer(client, giver)
     submit(client, recipient, mid)
     at(5, 21)
-    assert play(client, giver)["day"] == 5 and play(client, giver)["next_attempt"] is None
+    assert play(client, giver)["day"] == 5 and play(client, giver)["next_attempt"] == 1
     assert play(client, giver)["sent"][0]["deadline"] == "2030-01-06T03:00:00Z"
     now = at(6, 3)
     run(pool, now)
@@ -863,9 +945,9 @@ def test_final_cutoff_waives_short_evaluation_and_full_day_carryover_penalty(cli
         giver_id = db.scalar(select(score_events.c.player_id).where(score_events.c.event == "assign:" + mid))
         assert not db.scalar(select(score_events.c.amount).where(
             score_events.c.event == "missed_rating:" + mid))
-        assert not db.scalar(select(score_events.c.amount).where(
+        assert db.scalar(select(score_events.c.amount).where(
             score_events.c.player_id == giver_id, score_events.c.day == 5,
-            score_events.c.event == "missed_assignment"))
+            score_events.c.event == "missed_assignment")) == -3
 
 
 def test_score_history_permissions_and_historical_adjustment_rank(client, pair, pool):

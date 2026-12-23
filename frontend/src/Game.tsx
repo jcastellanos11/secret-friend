@@ -162,9 +162,10 @@ function CompensationMissions({play, roomId, action}: {play: Play; roomId: strin
   </section>;
 }
 
-function MissionCard({ m, sent, roomId, action, hidden, canReview, review }: {
+function MissionCard({ m, sent, roomId, action, hidden, canReview, review, limits }: {
   hidden: boolean; canReview?: boolean; review?: SecondReviewResult;
   m: Mission; sent: boolean; roomId: string; action: Action;
+  limits: Play["mission_limits"];
 }) {
   const {id, status} = m;
   const respond = (decision: string) => action("decision", {id, decision}, `decision:${id}:${decision}`);
@@ -188,7 +189,7 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review }: {
     {status !== "protected" && <strong className="whitespace-pre-wrap">{text(m.prompt)}</strong>}
     {!sent && status === "offered" &&
       <LoadingButton actionKey={`decision:${id}:accept`} className="primary" onClick={() => respond("accept")}>{t("take")}</LoadingButton>}
-    {!sent && status === "accepted" && <form onSubmit={e => {
+    {!sent && status === "accepted" && (limits.completions_left > 0 ? <form onSubmit={e => {
       e.preventDefault();
       const photo = new FormData(e.currentTarget).get("photo");
       if (photo instanceof File) action("evidence/" + id, photo);
@@ -196,10 +197,10 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review }: {
       <small>{t("privacy")} {t("retention")}</small>
       <input type="file" name="photo" aria-label={t("photo")} accept="image/jpeg,image/png,image/webp" required />
       <LoadingButton actionKey={"evidence/" + id} className="primary">{t("upload")}</LoadingButton>
-    </form>}
+    </form> : <small>{t("missionCompletionLimit")}</small>)}
     {!sent && (status === "offered" || status === "accepted") && <>
-      <ConfirmButton label={t("decline")} consequence={t("confirmMissionReject")} tone="danger"
-        execute={() => respond("reject")} />
+      {limits.rejections_left > 0 ? <ConfirmButton label={t("decline")} consequence={t("confirmMissionReject")} tone="danger"
+        execute={() => respond("reject")} /> : <small>{t("missionRejectionLimit")}</small>}
       <ConfirmButton className="plain" label={t("protect")} consequence={t("confirmMissionCancel")}
         execute={() => respond("protect")} />
     </>}
@@ -278,8 +279,7 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   </>;
 
   const {day} = play;
-  const outgoing = play.sent[0];
-  const rate = outgoing?.status === "submitted" && !play.hidden_photos.includes(outgoing.id);
+  const rate = play.sent.some(mission => mission.status === "submitted" && !play.hidden_photos.includes(mission.id));
   const match = recipient
     ? <PrivateRecipient key={`${roomId}:${roomRefresh}:${view}`} recipient={recipient} compact={view === "dashboard"} />
     : <p>{t("suspended")}</p>;
@@ -415,15 +415,16 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   const current = list.filter(m => m.day === day || (day > 0 && m.deadline));
   const past = list.filter(m => m.day !== day && !(day > 0 && m.deadline));
   const cards = (items: Mission[]) => items.map(m =>
-    <MissionCard hidden={play.hidden_photos.includes(m.id)}
+    <MissionCard hidden={play.hidden_photos.includes(m.id)} limits={play.mission_limits}
       canReview={!sent && Boolean(play.review_requests?.[m.id])}
       review={!sent ? play.review_results?.[m.id] : undefined} key={m.id} m={m} sent={sent} action={action} roomId={roomId} />);
   return <>
     {tabs}
-    {sent && recipient && day > 0 && (play.next_attempt ?
-      <OfferForm key={play.next_attempt} play={play} action={action} /> :
-      current[0] && ["rated", "rejected", "protected"].includes(current[0].status) &&
-        <small>{t("completeDay")}</small>)}
+    {sent && recipient && day > 0 && <>
+      <small>{t("taskAssignmentProgress")} · {play.mission_limits.assigned}/{play.mission_limits.assignments}</small>
+      {play.next_attempt ? <OfferForm key={play.next_attempt} play={play} action={action} /> :
+        <small>{t("completeDay")}</small>}
+    </>}
     {!current.length && !sent && day > 0 && <p>{t("noMissions")}</p>}
     {cards(current)}
     {past.length > 0 && <details><summary>{t("earlier")}</summary>{cards(past)}</details>}

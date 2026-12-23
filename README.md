@@ -225,7 +225,9 @@ Revision `0007_notifications` adds the inbox table. Apply it before releasing th
 
 ## Mission deadlines and score auditing
 
-Missions have 12 hours from assignment to submit and another 12 hours from photo submission to evaluate. Both windows end no later than the final activity cutoff. Notes and assignment attempts reset at room-local midnight, while unresolved missions continue to block the next assignment. A carryover that blocks the entire day waives the missed-assignment penalty. Automatic evaluation earns the recipient +3. The sender loses 2 points only after a full evaluation window with access to the photo.
+Missions have 12 hours from assignment to submit and another 12 hours from photo submission to evaluate. Both windows end no later than the final activity cutoff. Each giver can use three independent ordinary slots per room-local day. Unresolved missions can carry over and retain their deadlines without using the next day's slots. Eligible ordinary rejections and protected cancellations release a slot on the original assignment day. Automatic evaluation earns the recipient +3. The sender loses 2 points only after a full evaluation window with access to the photo.
+
+Revision `0013_parallel_missions` replaces the unique pending-mission index with a non-unique lookup index. Apply it before starting the updated API with `(cd backend && .venv/bin/alembic upgrade 0013_parallel_missions)`. In production, run `(cd backend && python -m alembic upgrade 0013_parallel_missions)` with the intended production `DATABASE_URL` already configured. The change applies to ongoing rooms without rewriting missions, assignments, settlements, or historical scores.
 
 Use **Replace photo** on a submitted ordinary or compensation mission while it is unrated, unblocked and still within its original completion window. The original photo stays until the new upload succeeds. Replacement keeps the original submission date and evaluation deadline. If the reviewer had the previous version open, refresh the room before rating. **Delete my photo** still permanently closes an unrated submission.
 

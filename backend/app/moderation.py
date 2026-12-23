@@ -356,11 +356,12 @@ def expel(db, room, subject, now):
     for pair in pairs:
         pending = db.execute(select(missions).where(
             missions.c.room_id == room.id, missions.c.giver == pair.giver,
-            missions.c.status.in_(scoring.PENDING))).first()
-        if pending and pending.status == "submitted" and pair.recipient != subject:
-            scoring.auto_rate(db, room, pending, pair.recipient, now)
-        elif pending:
-            db.execute(missions.update().where(missions.c.id == pending.id).values(status="expired", resolved_at=now))
+            missions.c.status.in_(scoring.PENDING))).all()
+        for mission in pending:
+            if mission.status == "submitted" and pair.recipient != subject:
+                scoring.auto_rate(db, room, mission, pair.recipient, now)
+            else:
+                db.execute(missions.update().where(missions.c.id == mission.id).values(status="expired", resolved_at=now))
 
 
 @router.post("/resolve", status_code=204)

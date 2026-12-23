@@ -115,7 +115,7 @@ missions = sa.Table(
     sa.CheckConstraint("(rating IS NOT NULL) = (status IN ('rated','auto_rated'))"),
 )
 pending = sa.text("status IN ('offered','accepted','submitted')")
-sa.Index("one_pending_mission", missions.c.room_id, missions.c.giver, unique=True,
+sa.Index("pending_missions_by_giver", missions.c.room_id, missions.c.giver,
          postgresql_where=pending, sqlite_where=pending)
 
 evidence = sa.Table(

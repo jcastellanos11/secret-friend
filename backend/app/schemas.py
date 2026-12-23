@@ -321,7 +321,15 @@ class CompensationMission(BaseModel):
     photo_revision: str | None = None
 
 
+class MissionLimits(BaseModel):
+    assigned: int
+    assignments: int
+    completions_left: int
+    rejections_left: int
+
+
 class Play(BaseModel):
+    mission_limits: MissionLimits
     compensation: list[CompensationMission]
     compensation_reviews: list[AnonymousReview]
     compensation_checkpoint: datetime | None
