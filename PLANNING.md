@@ -129,6 +129,11 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 
 - The finale note form now shares the ordinary gift picker. Gift IDs appear in private sent and received histories, with an envelope fallback for existing notes. Revision `0015_finale_note_gifts` passed the SQLite compatibility check and PostgreSQL offline SQL rendering. Focused verification passed 3 SQLite tests, 18 frontend tests, EN/ES/TR picker and contrast checks, and the production build.
 
+## Sweet Jar and Christmas Home
+
+- The combined private inbox keeps both note types accessible with newest-first pagination, preserved read keys and the existing moderation filters. Home reuses the confetti effect for Christmas on December 24–25 in the room timezone.
+- Four focused SQLite tests and 18 frontend tests passed. The PostgreSQL-only concurrency test was skipped. The production build and static timezone and reduced-motion checks passed. Browser acceptance is pending. No schema change was needed.
+
 ## Minimal implementation design (proposed)
 
 Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/auth, missions, scoring/settlement, moderation and results. No generic game engine.

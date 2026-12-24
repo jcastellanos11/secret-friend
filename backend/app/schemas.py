@@ -313,6 +313,20 @@ class FinalNotePage(BaseModel):
     has_more: bool
 
 
+class ReceivedNote(BaseModel):
+    final_id: str | None
+    day: int
+    body: str
+    sweet: Sweet | None
+
+
+class ReceivedNotePage(BaseModel):
+    notes: list[ReceivedNote]
+    count: int
+    page: int
+    pages: int
+
+
 class Standing(BaseModel):
     player: str
     recipient: str | None

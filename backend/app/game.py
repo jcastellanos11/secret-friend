@@ -6,8 +6,8 @@ import secrets
 from time import monotonic
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy import Engine, String, cast, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from sqlalchemy import Engine, String, cast, func, literal, select
 from starlette.concurrency import run_in_threadpool
 
 from . import compensation, schemas as s, scoring
@@ -16,9 +16,9 @@ from .clock import utc_now
 from .catalog import CATALOG
 from .photos import EvidenceImages, read_evidence, revision
 from .notifications import notify, notify_recipient
-from .finale import final_view
+from .finale import final_view, visible_final_notes
 from .second_reviews import REVIEW_WINDOW, definitive_rating, review_rows
-from .tables import accounts, assignments, evidence, missions, notes, players, reports, second_reviews
+from .tables import accounts, assignments, evidence, final_notes, missions, notes, players, reports, second_reviews
 from .tables import compensation_missions as compensation_items
 from .moderation import gallery, image, remove_photo_interactions, review, visible_photos
 
@@ -55,10 +55,14 @@ def suspended(db, room, giver):
         assignments.c.room_id == room.id, assignments.c.giver == giver))
 
 
-def notes_view(db, room, me, incoming, day):
-    hidden = select(reports.c.id).where(
+def hidden_note(room):
+    return select(reports.c.id).where(
         reports.c.room_id == room.id, reports.c.subject == notes.c.giver, reports.c.kind == "note",
         reports.c.ref == cast(notes.c.day, String), reports.c.action.is_distinct_from("dismiss")).exists()
+
+
+def notes_view(db, room, me, incoming, day):
+    hidden = hidden_note(room)
     rows = db.execute(select(notes.c.day, notes.c.body, notes.c.sweet, notes.c.giver, hidden.label("hidden"))
         .where(notes.c.room_id == room.id, notes.c.giver.in_([me.id, incoming])).order_by(notes.c.day.desc()))
     sent_note = False
@@ -178,6 +182,33 @@ def turn(pool, identity, now, expected_day=None):
                 error = exc
     # Commit deadline settlement even when a stale mutation is rejected.
     raise error
+
+
+@router.get("/received-notes")
+def received_notes(page: int = Query(1, ge=1, le=1000), identity=Depends(room_session),
+                   pool: Engine = Depends(engine)) -> s.ReceivedNotePage:
+    with read_snapshot(pool) as db:
+        room, me = authenticate_read(db, identity)
+        incoming = select(assignments.c.giver).where(
+            assignments.c.room_id == room.id, assignments.c.recipient == me.id).scalar_subquery()
+        ordinary = select(literal(None, String(32)).label("final_id"), notes.c.body, notes.c.sweet,
+                          notes.c.day, notes.c.created_at).where(
+            notes.c.room_id == room.id, notes.c.giver == incoming, ~hidden_note(room))
+        finale = visible_final_notes(room).with_only_columns(
+            final_notes.c.id.label("final_id"), final_notes.c.body, final_notes.c.sweet,
+            literal(room.days).label("day"), final_notes.c.created_at
+        ).where(final_notes.c.recipient == me.id)
+        inbox = ordinary.union_all(finale).subquery()
+        size = 14
+        count = db.scalar(select(func.count()).select_from(inbox))
+        pages = max(1, (count + size - 1) // size)
+        page = min(page, pages)
+        # Keep page 1 newest, including finale notes sent on the same day as ordinary notes.
+        rows = db.execute(select(inbox.c.final_id, inbox.c.body, inbox.c.sweet, inbox.c.day)
+            .order_by(inbox.c.day.desc(), inbox.c.final_id.is_not(None).desc(),
+                      inbox.c.created_at.desc(), inbox.c.final_id.desc())
+            .offset((page - 1) * size).limit(size)).mappings()
+        return s.ReceivedNotePage(notes=[s.ReceivedNote(**row) for row in rows], count=count, page=page, pages=pages)
 
 
 @router.post("/notes", status_code=204)

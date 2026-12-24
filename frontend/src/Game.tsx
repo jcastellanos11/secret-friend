@@ -463,7 +463,7 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
     if (!sent) return <>{tabs}
       <SurpriseJar notes={play.received_notes} roomId={roomId} memberId={data.me}
         profile={data.members.find(member => member.id === data.me)}
-        finalDay={play.finale ? settings.days : undefined} revision={roomRefresh} action={action} />
+        hasFinale={Boolean(play.finale)} revision={roomRefresh} action={action} />
     </>;
     const list = play.sent_notes;
     return <>

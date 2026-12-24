@@ -1696,3 +1696,42 @@ def test_concurrent_last_finale_note_accepts_one_send(client, pair, pool):
         assert db.scalar(select(func.count()).select_from(final_notes)) == 50
         assert db.scalar(select(func.count()).select_from(notifications)
                          .where(notifications.c.kind == "final_note_received")) == 1
+
+
+def test_combined_jar_pages_keep_both_note_types_and_hide_reports(client, pair):
+    giver, receiver, host = pair
+    recipient = me(client, receiver)["me"]
+    outsider = register(client)
+
+    def jar(key, page=1):
+        return client.get("/api/received-notes", params={"page": page}, headers=headers(key))
+
+    assert post(client, giver, "notes", day=1, body="First day", sweet="cake").status_code == 204
+    at(5, 21)
+    assert post(client, giver, "notes", day=5, body="Last day", sweet="tea").status_code == 204
+    for i in range(27):
+        assert post(client, giver, "final-notes", recipient=recipient, body=f"Finale {i}",
+                    sweet="heartHands" if i % 2 else None).status_code == 204
+
+    pages = [jar(receiver, n).json() for n in (1, 2, 3)]
+    assert [len(page["notes"]) for page in pages] == [14, 14, 1]
+    assert [(page["page"], page["pages"], page["count"]) for page in pages] == [(n, 3, 29) for n in (1, 2, 3)]
+    notes = [note for page in pages for note in page["notes"]]
+    assert [note["body"] for note in notes[-2:]] == ["Last day", "First day"]
+    assert [note["sweet"] for note in notes[-2:]] == ["tea", "cake"]
+    finale = {note["body"]: note for note in notes[:-2]}
+    assert len(finale) == 27
+    for i in range(27):
+        note = finale[f"Finale {i}"]
+        assert set(note) == {"final_id", "body", "sweet", "day"}
+        assert note["final_id"] and note["day"] == 5 and note["sweet"] == ("heartHands" if i % 2 else None)
+    assert not jar(host).json()["notes"]
+    assert jar(outsider | {"room_id": giver["room_id"]}).status_code == 403
+
+    assert post(client, receiver, "reports", kind="final_note", ref=finale["Finale 0"]["final_id"]).status_code == 204
+    assert post(client, receiver, "reports", kind="note", ref="5").status_code == 204
+    assert jar(receiver, 3).json()["page"] == 2  # Reports removed the last page.
+    remaining = jar(receiver).json()["notes"] + jar(receiver, 2).json()["notes"]
+    assert len(remaining) == 27 and {"Finale 0", "Last day"}.isdisjoint(note["body"] for note in remaining)
+    at(6, 21)
+    assert jar(receiver).json()["count"] == len(remaining)

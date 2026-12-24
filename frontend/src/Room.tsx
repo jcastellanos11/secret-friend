@@ -1,6 +1,6 @@
 import { ConfirmButton } from "./Confirmation";
 import { LoadingButton } from "./Spinner";
-import { Confetti } from "./Confetti";
+import { ChristmasConfetti, Confetti } from "./Confetti";
 import { ScoringGuide } from "./ScoringGuide";
 import { FinalePanel, VotingPanel } from "./Finale";
 import { Safety, type Action } from "./Safety";
@@ -180,6 +180,7 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
   const ready = members.length >= 4 && members.some(p => p.role === "moderator");
   const active = view === "album" || view === "results" || view === "voting" ? "dashboard" : view === "sent" || view === "finalNotes" ? "notes" : (view === "assigned" || view === "secondReviews" || view === "compensation") ? "missions" : view;
   return <>
+    {view === "dashboard" && <ChristmasConfetti timezone={settings.timezone} />}
     {view === "notes" && play && <Confetti />}
     <nav className="game-nav" aria-label={t("gameNav")}>
       {tabs.map(([target, label, path]) => <button key={target}

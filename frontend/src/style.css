@@ -337,7 +337,19 @@ html:has(.gallery-detail[open]) { overflow: hidden; }
 .confetti { position: fixed; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; animation: confetti-end 2.4s linear; }
 .confetti span { position: absolute; top: -1rem; width: .5rem; height: .8rem; animation: confetti-fall 1.9s ease-in both; }
 @keyframes confetti-end { to { opacity: .99; } }
-@keyframes confetti-fall { 35% { opacity: 1; } to { transform: translate(2rem, 102dvh) rotate(470deg); opacity: 0; } }
+@keyframes confetti-fall { 35% { opacity: 1; } to { transform: translate(var(--drift, 2rem), 108dvh) rotate(var(--spin, 470deg)); opacity: 0; } }
+.christmas-confetti { animation-duration: 4s; }
+.christmas-confetti span { top: -2rem; width: auto; height: auto; line-height: 1; }
+.christmas-confetti .snow-particle {
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px #416c85;
+}
+@media (prefers-color-scheme: dark) {
+  .christmas-confetti .snow-particle { box-shadow: 0 0 .35rem #bce7ff; }
+}
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
 .photo-dialog { width: min(94vw, 58rem); }
 .photo-dialog img { width: 100%; }
@@ -551,7 +563,7 @@ main > .loading-slow {
 .jar-history-gift[data-finale=true] { background: #ffc6bf; border-radius: .5rem; padding: .15rem .25rem; }
 .jar-gift[data-finale=true] { background: radial-gradient(#ffc6bf, #f5827b88 53%, transparent 73%); }
 .jar-gift[data-finale=true][data-new=true] { text-shadow: 0 0 6px white, 0 0 12px #ed6662; }
-.jar-pages { display: flex; align-items: center; justify-content: center; gap: .5rem; }
+.jar-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; }
 @media (prefers-color-scheme: dark) {
   .finale-voting { background: #34224d; color: #f2eafe; border-color: #8262a4; }
   .finale-voting .primary { background: #8953c0; }
