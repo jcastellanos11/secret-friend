@@ -41,7 +41,7 @@ Revision `0002_passwords` introduced room passwords. P1.2 replaces those credent
 - [x] Daily note and sweets, mission catalog (seed initially), random/selected/custom missions.
 - [x] Sequential mission state machine, ordinary/protected declines, photo upload, evidence rating and score ledger.
 - [x] Day cutoff settlement and limits, expiry and fallback ratings.
-- Acceptance: one note/day; three completions or three ordinary declines close the day; mixed five-attempt case works; outstanding rating blocks next assignment; unfinished mission earns zero; fallback +3/−2 with exemptions; duplicate calls/concurrent writes do not duplicate rewards; photo access limited to pair before cutoff.
+- Acceptance: one note/day; three ordinary assignment slots per day, no daily completion limit; three ordinary declines block further assignments; mixed five-attempt case works; outstanding ratings do not block assignment; unfinished mission earns zero; fallback +3/−2 with exemptions; duplicate calls/concurrent writes do not duplicate rewards; photo access limited to pair before cutoff.
 
 P2 uses the development seed, PostgreSQL-backed private JPEGs and the documented scoring defaults. A protected cancellation reverses the assignment point and never counts as an ordinary decline. When no valid assignment remains after protected cancellations, compensate the recipient without attributing responsibility to the sender pending review. The API checks deadlines every minute and catches up on access.
 
@@ -168,6 +168,8 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 - Eleven focused SQLite regressions passed with one PostgreSQL-only skip. Twenty-eight frontend tests, the build, offline PostgreSQL migration SQL and SQLite legacy-publication compatibility passed. Live migration and interactive acceptance remain pending.
 
 ## Host bonus missions
+
+- Missions → Assigned now exposes the host form at 3/3. All valid uploads remain available through their own deadlines. Verified with 11 focused SQLite regressions, EN/ES/TR component rendering checks and the frontend production build. No additional migration.
 
 - Hosts can assign multiple independent missions using catalog or custom prompts. Shared evidence and rating handlers preserve private access, replacement, moderation, fallback scoring and gallery publication. Bonus missions are excluded from ordinary limits, compensation and award statistics.
 - Revision `0017_bonus_missions` adds a separate table. The focused run passed 23 SQLite tests with two PostgreSQL-only skips. All 28 frontend tests and the production build passed. Live migration and browser acceptance remain pending.

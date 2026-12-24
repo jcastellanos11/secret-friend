@@ -578,7 +578,6 @@ const labels: Record<string, [string, string, string]> = {
   invalid_photo: ["Use a still JPEG, PNG or WebP up to 5 MB and 24 megapixels.", "Usa una imagen fija JPEG, PNG o WebP de hasta 5 MB y 24 megapíxeles.", "En fazla 5 MB ve 24 megapiksellik hareketsiz JPEG, PNG veya WebP kullan."],
   day_closed: ["The day has closed. Refresh to see your dashboard.", "El día ha terminado. Actualiza para ver tu panel.", "Gün sona erdi. Panelini görmek için yenile."],
   mission_blocked: ["This action is no longer available. Refresh to check the mission.", "Esta acción ya no está disponible. Actualiza para ver la misión.", "Bu işlem artık kullanılamıyor. Görevi görmek için yenile."],
-  missionCompletionLimit: ["You’ve reached today’s mission completion limit.", "Alcanzaste el límite de misiones completadas de hoy.", "Bugünkü görev tamamlama sınırına ulaştın."],
   missionRecipientRejectionLimit: ["Your recipient has reached today’s limit of three ordinary rejections.", "Tu destinatario alcanzó el límite de tres rechazos normales de hoy.", "Eşleştiğin kişi bugünkü üç normal ret sınırına ulaştı."],
   missionAssignmentLimit: ["All three of today’s assignment slots are filled.", "Ya ocupaste los tres espacios de asignación de hoy.", "Bugünkü üç görev verme hakkının tamamı doldu."],
   missionAttemptLimit: ["Today’s assignment attempt limit has been reached.", "Se alcanzó el límite de intentos de asignación de hoy.", "Bugünkü görev verme denemesi sınırına ulaşıldı."],

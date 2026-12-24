@@ -221,9 +221,9 @@ For browser acceptance, open a fresh revealed room and compare award ranks, bonu
 
 ### Host bonus missions
 
-During active gameplay, the host can open **Event → Assign bonus mission**, choose any active member and use the existing catalog or custom prompt form. Bonus missions and host evaluations appear under **Missions → Bonus Mission** and have their own notifications and pending tasks.
+During active gameplay, the host can open **Missions → Assigned → Assign bonus mission** even at 3/3, or **Event → Assign bonus mission**, choose any active member and use the existing catalog or custom prompt form. Bonus missions and host evaluations appear under **Missions → Bonus Mission** and have their own notifications and pending tasks.
 
-Each mission has 12 hours for photographic completion and 12 hours for host evaluation, capped at final activity close. Manual ratings award 1–5 points and valid unevaluated evidence falls back to +3. Assignment and evaluation give the host no points or inactivity penalty. Bonus activity and reactions on bonus photos are excluded from awards, ordinary statistics and compensation calculations. The existing gallery, private evidence replacement, deletion, reporting and retention flows apply.
+There is no daily completion cap. Each mission has 12 hours for photographic completion and 12 hours for host evaluation, capped at final activity close. Manual ratings award 1–5 points and valid unevaluated evidence falls back to +3. Assignment and evaluation give the host no points or inactivity penalty. Bonus activity and reactions on bonus photos are excluded from awards, ordinary statistics and compensation calculations. The existing gallery, private evidence replacement, deletion, reporting and retention flows apply.
 
 Apply the additive table migration before restarting the backend.
 

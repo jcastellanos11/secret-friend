@@ -15,11 +15,11 @@ export function DailyTasks({play, hasRecipient, go}: {
 
   const sentToday = play.sent.filter(mission => mission.day === play.day);
   const receivedToday = play.received.filter(mission => mission.day === play.day);
-  const {assigned, assignments, assignment_block, completions_left} = play.mission_limits;
+  const {assigned, assignments, assignment_block} = play.mission_limits;
   const minimumMet = sentToday.some(mission => mission.status !== "protected");
   const canAssign = play.next_attempt !== null;
   const completing = play.received.filter(mission =>
-    mission.status === "offered" || (mission.status === "accepted" && completions_left > 0)).length;
+    mission.status === "offered" || mission.status === "accepted").length;
   const evaluating = play.sent.filter(mission =>
     mission.status === "submitted" && !play.hidden_photos.includes(mission.id)).length;
   const completed = receivedToday.some(mission => mission.status === "rated" || mission.status === "auto_rated");

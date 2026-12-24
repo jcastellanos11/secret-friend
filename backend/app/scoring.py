@@ -20,7 +20,7 @@ MISSION_WINDOW = timedelta(hours=12)
 MISSED_ASSIGNMENT = -3
 NO_MISSION = 5
 TRIPLE_DECLINE = -5
-MAX_COMPLETED = MAX_REJECTED = 3
+MAX_REJECTED = 3
 MAX_DAILY_ASSIGNMENTS = 3
 MAX_ATTEMPTS = 8
 PENDING = {"offered", "accepted", "submitted"}
@@ -75,11 +75,6 @@ def on_day(room, day, timestamp, fallback_day):
 
 def declines(room, day, missions):
     return sum(m.status == "rejected" and on_day(room, day, m.resolved_at, m.day) for m in missions)
-
-
-def completions(room, day, missions):
-    return sum(m.status in ("submitted", "rated", "auto_rated")
-               and on_day(room, day, m.submitted_at, m.day) for m in missions)
 
 
 def occupied_slots(today):
@@ -227,7 +222,7 @@ def finalize(db, room, now):
                                     score_row(room, ballot.guess, room.days, "discovered", -bonus, reveal)))
     if identity_events:
         db.execute(score_events.insert().values(identity_events))
-    rows = standings(db, room, active, relationships, pairs, ballots, MAX_COMPLETED, reveal)
+    rows = standings(db, room, active, relationships, pairs, ballots, MAX_DAILY_ASSIGNMENTS, reveal)
     bonuses = [score_row(room, row.player, room.days, "award:" + award.category, award.points, reveal)
                for row in rows.values() for award in row.award_results if award.points]
     if bonuses:

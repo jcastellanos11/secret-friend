@@ -235,7 +235,7 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review, limit
     {status !== "protected" && <strong className="whitespace-pre-wrap">{text(m.prompt)}</strong>}
     {!sent && status === "offered" &&
       <LoadingButton actionKey={`decision:${id}:accept`} className="primary" onClick={() => respond("accept")}>{t("take")}</LoadingButton>}
-    {!sent && status === "accepted" && (limits.completions_left > 0 ? <form onSubmit={e => {
+    {!sent && status === "accepted" && <form onSubmit={e => {
       e.preventDefault();
       const photo = new FormData(e.currentTarget).get("photo");
       if (photo instanceof File) action("evidence/" + id, photo);
@@ -243,7 +243,7 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review, limit
       <small>{t("privacy")} {t("retention")}</small>
       <input type="file" name="photo" aria-label={t("photo")} accept="image/jpeg,image/png,image/webp" required />
       <LoadingButton actionKey={"evidence/" + id} className="primary">{t("upload")}</LoadingButton>
-    </form> : <small>{t("missionCompletionLimit")}</small>)}
+    </form>}
     {!sent && (status === "offered" || status === "accepted") && <>
       {limits.rejections_left > 0 ? <ConfirmButton label={t("decline")} consequence={t("confirmMissionReject")} tone="danger"
         execute={() => respond("reject")} /> : <small>{t("missionRejectionLimit")}</small>}
@@ -332,6 +332,16 @@ function PrivateRecipient({recipient, compact}: {
       </div>}
     </div>
   </section>;
+}
+
+function BonusAssignment({data, action}: {data: Dashboard; action: Action}) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className="primary" aria-expanded={open} onClick={() => setOpen(!open)}>
+      🎁 {t("assignBonus")}
+    </button>
+    {open && <OfferForm play={data.play!} members={data.members} action={action} />}
+  </>;
 }
 
 export function Game({ data, action, roomId, roomRefresh, view, go }: {
@@ -530,6 +540,8 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   return <>
     {tabs}
     {sent && day > 0 && <>
+      {data.members.some(member => member.id === data.me && member.role === "host") &&
+        <BonusAssignment key={roomRefresh} data={data} action={action} />}
       <small>{t("taskAssignmentProgress")} · {play.mission_limits.assigned}/{play.mission_limits.assignments}</small>
       {play.next_attempt !== null ? <OfferForm key={play.next_attempt} play={play} action={action} /> :
         <small>{t(play.mission_limits.assignment_block ?? "mission_blocked")}</small>}

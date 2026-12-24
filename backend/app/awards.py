@@ -98,7 +98,7 @@ def nominate(rows, category, values, *, joke=False, lowest=False):
             rows[player].awards.append(category)
 
 
-def standings(db, room, active, relationships, pairs, ballots, max_completed, reveal):
+def standings(db, room, active, relationships, pairs, ballots, assignment_slots, reveal):
     original = {p.giver: p.recipient for p in relationships}
     incoming = {recipient: giver for giver, recipient in pairs.items()}
     rows = {p: Standing(player=p, recipient=pairs.get(p), rank=0, score=0) for p in active}
@@ -161,7 +161,7 @@ def standings(db, room, active, relationships, pairs, ballots, max_completed, re
             if day == 1:
                 continue
             # An empty or suspended incoming match creates no completion duties.
-            due = min(max_completed, inc["opportunities"])
+            due = min(assignment_slots, inc["opportunities"])
             if player not in pairs and not due:
                 continue
             applicable += 1

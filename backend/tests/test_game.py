@@ -168,17 +168,33 @@ def test_parallel_assignments_release_declined_slots_and_keep_quota(client, pair
     assert play(client, recipient)["score"] == 12
 
 
-def test_parallel_carryover_keeps_daily_completion_and_rejection_limits(client, pair):
-    giver, recipient, _ = pair
+def test_parallel_carryover_allows_more_than_three_completions_but_limits_rejections(client, pair):
+    giver, recipient, host = pair
     at(2, 20)
     old = [offer(client, giver) for _ in range(3)]
     at(2, 21)
     new = [offer(client, giver) for _ in range(3)]
+    assert decision(client, recipient, new[0], "accept").status_code == 204
     for mid in old:
         submit(client, recipient, mid)
-    assert decision(client, recipient, new[0], "accept").status_code == 204
-    response = client.post("/api/evidence/" + new[0], headers=headers(recipient), content=jpeg())
-    assert response.status_code == 409 and response.json()["detail"] == "missionCompletionLimit"
+    assert play(client, recipient)["mission_limits"]["completions_left"] == 3
+    for _ in range(3):
+        offer(client, host)
+    assert play(client, host)["next_attempt"] is None
+    rid = me(client, recipient)["me"]
+    assert post(client, host, "bonus-missions", player_id=rid, custom="Extra").status_code == 204
+    assert play(client, host)["mission_limits"]["assigned"] == 3
+    bonus, = play(client, recipient)["bonus"]
+    assert client.post("/api/bonus-evidence/" + bonus["id"], headers=headers(recipient), content=jpeg()).status_code == 204
+    review, = play(client, host)["bonus_reviews"]
+    assert post(client, host, "bonus-evaluate", id=review["id"], rating=4).status_code == 204
+    # The previously accepted ordinary mission remains usable after all four submissions.
+    path = "/api/evidence/" + new[0]
+    assert client.post(path, headers=headers(recipient), content=jpeg()).status_code == 204
+    assert client.post(path, headers=headers(recipient), content=jpeg()).status_code == 409
+    before = play(client, recipient)["score"]
+    assert rate_photo(client, giver, new[0], 5).status_code == 204
+    assert play(client, recipient)["score"] == before + 5
     # Use the two ordinary replacement slots and keep an outstanding mission after the third rejection.
     for mid in new[1:]:
         assert decision(client, recipient, mid, "reject").status_code == 204
@@ -2125,7 +2141,7 @@ def test_host_bonus_missions_are_independent_private_and_scored_once(client, pai
         assert post(client, host, "bonus-missions", player_id=rid, custom="Find a leaf").status_code == 204
     received = play(client, recipient)
     assert len(received["bonus"]) == 4
-    assert received["mission_limits"]["completions_left"] == 3
+    assert received["mission_limits"]["completions_left"] == 0  # Ordinary offers expired after 12 hours.
     assert play(client, giver)["mission_limits"]["assigned"] == 3
     assert play(client, host)["score"] == before
     mid = received["bonus"][0]["id"]

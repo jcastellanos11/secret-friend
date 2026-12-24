@@ -199,7 +199,8 @@ def play_view(db, room, me, now, incoming_pair, outgoing_pair, *, include_galler
             assigned=min(occupied, scoring.MAX_DAILY_ASSIGNMENTS),
             assignments=scoring.MAX_DAILY_ASSIGNMENTS,
             assignment_block=blocked,
-            completions_left=max(0, scoring.MAX_COMPLETED - scoring.completions(room, day, inbox)) if day else 0,
+            # Older clients check this field before rendering an upload form.
+            completions_left=sum(m.status in ("offered", "accepted") for m in inbox) if day else 0,
             rejections_left=max(0, scoring.MAX_REJECTED - scoring.declines(room, day, inbox)) if day else 0),
         next_attempt=len(today) + 1 if blocked is None else None,
         choices=choices, suggestion=secrets.choice(list(choices)) if choices else None,
@@ -384,8 +385,6 @@ def check_upload(pool, identity, mid, now, images=None, *, replacing=False):
                 remove_photo_interactions(db, room.id, photo_id)
             return
         require(m, "accepted")
-        if scoring.completions(room, day, mission_list(db, room, m.giver)) >= scoring.MAX_COMPLETED:
-            raise HTTPException(409, "missionCompletionLimit")
         if images is not None:
             db.execute(evidence.insert().values(mission_id=m.id, photo_id=uuid4().hex,
                 jpeg=images.jpeg, thumbnail=images.thumbnail, image_version=uuid4().hex))
