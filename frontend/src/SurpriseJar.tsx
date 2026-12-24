@@ -2,7 +2,7 @@ import { ShareJar } from "./ShareJar";
 import { jarHeight, jarImage, jarSlots, jarWidth } from "./jarArtwork";
 import { useEffect, useRef, useState } from "react";
 import i18next from "i18next";
-import { request, restoreSession, type DailyNote, type ReceivedNotePage } from "./api";
+import { request, restoreSession, type DailyNote, type ReceivedGift, type ReceivedNotePage } from "./api";
 import { LoadingStatus, useSlowRequest } from "./Spinner";
 import { gifts } from "./gifts";
 import { Report, type Action } from "./Safety";
@@ -40,7 +40,7 @@ export function SurpriseJar({notes, roomId, memberId, profile, hasFinale, revisi
   const ordinary = [...notes].sort((a, b) => a.day - b.day);
   const prefix = `jar:${roomId}:${memberId}:`;
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
-  const [customizing, setCustomizing] = useState(false);
+  const [customizing, setCustomizing] = useState<{roomId?: string; collection: ReceivedGift[]}>();
   const [selected, setSelected] = useState<string>();
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
@@ -67,6 +67,16 @@ export function SurpriseJar({notes, roomId, memberId, profile, hasFinale, revisi
   const displayedPage = loaded?.page ?? page;
   const letter = visible.find(note => note.key === selected);
 
+  function customize() {
+    if (!hasFinale) {
+      setCustomizing({collection: ordinary.map(({day, sweet}) => ({day, sweet, final_id: null}))});
+    } else if (loaded && loaded.notes.length === loaded.count) {
+      setCustomizing({collection: loaded.notes.map(({day, sweet, final_id}) => ({day, sweet, final_id})).reverse()});
+    } else {
+      setCustomizing({roomId, collection: []});
+    }
+  }
+
   function isRead(key: string) {
     try { return opened.has(key) || Boolean(localStorage.getItem(prefix + key)); }
     catch { return opened.has(key); }
@@ -86,7 +96,7 @@ export function SurpriseJar({notes, roomId, memberId, profile, hasFinale, revisi
       <div className="jar-heading">
         <h2>{t("jar")}</h2>
         {profile && <button className="jar-share-button" type="button" aria-label={t("shareJar")}
-          title={t("shareJar")} aria-haspopup="dialog" onClick={() => setCustomizing(true)}>
+          title={t("shareJar")} aria-haspopup="dialog" disabled={loading} onClick={customize}>
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
             stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 16V3m-4 4 4-4 4 4M6 11H4v10h16V11h-2" />
@@ -126,9 +136,8 @@ export function SurpriseJar({notes, roomId, memberId, profile, hasFinale, revisi
         </button>
       </li>)}</ol>
     </details>
-    {customizing && profile && <ShareJar profile={profile}
-      items={ordinary.map(({day, sweet}) => ({id: String(day), gift: sweet ?? "letter"}))}
-      close={() => setCustomizing(false)} />}
+    {customizing && profile && <ShareJar profile={profile} {...customizing}
+      close={() => setCustomizing(undefined)} />}
     {letter && <Letter note={letter} close={() => setSelected(undefined)} action={action} />}
   </>;
 }

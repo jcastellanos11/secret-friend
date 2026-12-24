@@ -203,7 +203,7 @@ Restart the API and frontend. Previously drawn rooms already past reveal settle 
 
 ### The Grand Finale
 
-- On the final room-local day, each active player can send up to 50 anonymous finale notes to other active players, including repeat recipients. The notes stay anonymous after the reveal. They can include any optional virtual gift from the ordinary note picker. Gifts appear in the Sweet Jar, the letter, and both note histories. Older finale notes use the envelope icon and can still be reported. From the finale onward, the jar uses one private inbox for both note types. It shows the newest 14 notes first, with a total and controls above the jar. Note history follows the selected page. The Share My Jar export still uses ordinary gifts.
+- On the final room-local day, each active player can send up to 50 anonymous finale notes to other active players, including repeat recipients. The notes stay anonymous after the reveal. They can include any optional virtual gift from the ordinary note picker. Gifts appear in the Sweet Jar, the letter, and both note histories. Older finale notes use the envelope icon and can still be reported. From the finale onward, the jar uses one private inbox for both note types. It shows the newest 14 notes first, with a total and controls above the jar. Note history follows the selected page. Share My Jar includes every visible received gift from both note types, including repeated emojis and unread notes. The preview and both export formats fit the gifts to the glass. The export uses the visible inbox and fetches only gift fields when the open page does not contain the full collection.
 - Finale notes have no scoring impact and no effect on ordinary note quotas. The vote and the reveal have separate deadlines. Changes to those deadlines leave the activity cutoff and existing ballots unchanged.
 - Home has separate progress, score and recipient cards. The score and recipient start hidden and can be revealed independently. Score history remains available. On the final day, use the Home shortcuts for voting and special notes.
 
@@ -222,6 +222,8 @@ Verification used `TEST_POSTGRES=0 .venv/bin/python -m pytest -q tests/test_game
 The gift refinement passed 3 focused SQLite tests (1 PostgreSQL-only skip), 18 frontend tests, the production build, and EN/ES/TR picker and light/dark contrast checks. The migration preserved an existing note in SQLite and rendered PostgreSQL SQL offline.
 
 For manual acceptance, use a room on its final local day with at least two signed-in members. Check that Home hides both private values independently, save and edit a vote before closing, and confirm that results stay hidden until reveal. Send repeated finale notes with and without gifts. Compare the sender’s Sent view with the recipient’s jar and letter, check the coral accent and form contrast in both color schemes, and confirm that sender labels stay anonymous after reveal. As host, adjust the upcoming schedule and confirm that it cannot reopen voting after the close.
+
+For Share My Jar browser acceptance, open an inbox with more than 14 mixed notes and repeated emojis. Compare Square and Story previews with the downloaded PNG and the native share sheet where supported. Individual gift exclusions still apply.
 
 On December 24 and 25 in the room timezone, entering Home plays a four-second Christmas animation. It respects the device’s reduced-motion setting and uses local emoji and CSS.
 

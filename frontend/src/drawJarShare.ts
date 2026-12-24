@@ -1,4 +1,4 @@
-import { jarHeight, jarSlots, jarWidth } from "./jarArtwork";
+import { jarHeight, jarWidth, layoutJarGifts } from "./jarArtwork";
 
 export const jarThemes = {
   cozy: ["#fff4df", "#253f35", "#d89b67"],
@@ -70,11 +70,11 @@ export function drawJarShare(canvas: HTMLCanvasElement, image: HTMLImageElement,
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(image, jarX, jarY, jarSize, displayedHeight);
   const emojiFont = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-  ctx.font = `${Math.round(jarSize * .077)}px ${emojiFont}`;
+  const {size, positions} = layoutJarGifts(options.gifts.length, jarSize, displayedHeight);
+  ctx.font = `${size}px ${emojiFont}`;
   ctx.fillStyle = ink;
-  options.gifts.slice(0, jarSlots.length).forEach((gift, index) => {
-    const [x, y] = jarSlots[index];
-    ctx.fillText(gift, jarX + jarSize * x / 100, jarY + displayedHeight * y / 100);
+  positions.forEach(([x, y], index) => {
+    ctx.fillText(options.gifts[index], jarX + x, jarY + y, size);
   });
 
   const profileY = options.story ? 1418 : 859;

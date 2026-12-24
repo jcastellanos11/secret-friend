@@ -184,31 +184,49 @@ def turn(pool, identity, now, expected_day=None):
     raise error
 
 
+def received_note_collection(room, member_id):
+    incoming = select(assignments.c.giver).where(
+        assignments.c.room_id == room.id, assignments.c.recipient == member_id).scalar_subquery()
+    ordinary = select(literal(None, String(32)).label("final_id"), notes.c.body, notes.c.sweet,
+                      notes.c.day, notes.c.created_at).where(
+        notes.c.room_id == room.id, notes.c.giver == incoming, ~hidden_note(room))
+    finale = visible_final_notes(room).with_only_columns(
+        final_notes.c.id.label("final_id"), final_notes.c.body, final_notes.c.sweet,
+        literal(room.days).label("day"), final_notes.c.created_at
+    ).where(final_notes.c.recipient == member_id)
+    return ordinary.union_all(finale).subquery()
+
+
+def received_note_order(inbox):
+    return (inbox.c.day.desc(), inbox.c.final_id.is_not(None).desc(),
+            inbox.c.created_at.desc(), inbox.c.final_id.desc())
+
+
 @router.get("/received-notes")
 def received_notes(page: int = Query(1, ge=1, le=1000), identity=Depends(room_session),
                    pool: Engine = Depends(engine)) -> s.ReceivedNotePage:
     with read_snapshot(pool) as db:
         room, me = authenticate_read(db, identity)
-        incoming = select(assignments.c.giver).where(
-            assignments.c.room_id == room.id, assignments.c.recipient == me.id).scalar_subquery()
-        ordinary = select(literal(None, String(32)).label("final_id"), notes.c.body, notes.c.sweet,
-                          notes.c.day, notes.c.created_at).where(
-            notes.c.room_id == room.id, notes.c.giver == incoming, ~hidden_note(room))
-        finale = visible_final_notes(room).with_only_columns(
-            final_notes.c.id.label("final_id"), final_notes.c.body, final_notes.c.sweet,
-            literal(room.days).label("day"), final_notes.c.created_at
-        ).where(final_notes.c.recipient == me.id)
-        inbox = ordinary.union_all(finale).subquery()
+        inbox = received_note_collection(room, me.id)
         size = 14
         count = db.scalar(select(func.count()).select_from(inbox))
         pages = max(1, (count + size - 1) // size)
         page = min(page, pages)
         # Keep page 1 newest, including finale notes sent on the same day as ordinary notes.
         rows = db.execute(select(inbox.c.final_id, inbox.c.body, inbox.c.sweet, inbox.c.day)
-            .order_by(inbox.c.day.desc(), inbox.c.final_id.is_not(None).desc(),
-                      inbox.c.created_at.desc(), inbox.c.final_id.desc())
+            .order_by(*received_note_order(inbox))
             .offset((page - 1) * size).limit(size)).mappings()
         return s.ReceivedNotePage(notes=[s.ReceivedNote(**row) for row in rows], count=count, page=page, pages=pages)
+
+
+@router.get("/received-notes/gifts")
+def received_gifts(identity=Depends(room_session), pool: Engine = Depends(engine)) -> list[s.ReceivedGift]:
+    with read_snapshot(pool) as db:
+        room, me = authenticate_read(db, identity)
+        inbox = received_note_collection(room, me.id)
+        rows = db.execute(select(inbox.c.final_id, inbox.c.day, inbox.c.sweet)
+                          .order_by(*received_note_order(inbox))).mappings()
+        return [s.ReceivedGift(**row) for row in rows]
 
 
 @router.post("/notes", status_code=204)

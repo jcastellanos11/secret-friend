@@ -313,11 +313,14 @@ class FinalNotePage(BaseModel):
     has_more: bool
 
 
-class ReceivedNote(BaseModel):
+class ReceivedGift(BaseModel):
     final_id: str | None
     day: int
-    body: str
     sweet: Sweet | None
+
+
+class ReceivedNote(ReceivedGift):
+    body: str
 
 
 class ReceivedNotePage(BaseModel):

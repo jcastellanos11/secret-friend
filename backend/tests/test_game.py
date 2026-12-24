@@ -1706,6 +1706,9 @@ def test_combined_jar_pages_keep_both_note_types_and_hide_reports(client, pair):
     def jar(key, page=1):
         return client.get("/api/received-notes", params={"page": page}, headers=headers(key))
 
+    def gifts(key):
+        return client.get("/api/received-notes/gifts", headers=headers(key))
+
     assert post(client, giver, "notes", day=1, body="First day", sweet="cake").status_code == 204
     at(5, 21)
     assert post(client, giver, "notes", day=5, body="Last day", sweet="tea").status_code == 204
@@ -1725,6 +1728,9 @@ def test_combined_jar_pages_keep_both_note_types_and_hide_reports(client, pair):
         note = finale[f"Finale {i}"]
         assert set(note) == {"final_id", "body", "sweet", "day"}
         assert note["final_id"] and note["day"] == 5 and note["sweet"] == ("heartHands" if i % 2 else None)
+    assert gifts(receiver).json() == [{key: value for key, value in note.items() if key != "body"} for note in notes]
+    assert gifts(host).json() == []
+    assert gifts(outsider | {"room_id": giver["room_id"]}).status_code == 403
     assert not jar(host).json()["notes"]
     assert jar(outsider | {"room_id": giver["room_id"]}).status_code == 403
 
@@ -1733,5 +1739,7 @@ def test_combined_jar_pages_keep_both_note_types_and_hide_reports(client, pair):
     assert jar(receiver, 3).json()["page"] == 2  # Reports removed the last page.
     remaining = jar(receiver).json()["notes"] + jar(receiver, 2).json()["notes"]
     assert len(remaining) == 27 and {"Finale 0", "Last day"}.isdisjoint(note["body"] for note in remaining)
+    assert gifts(receiver).json() == [
+        {key: value for key, value in note.items() if key != "body"} for note in remaining]
     at(6, 21)
     assert jar(receiver).json()["count"] == len(remaining)

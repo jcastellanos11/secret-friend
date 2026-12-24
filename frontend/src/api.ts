@@ -31,6 +31,7 @@ type Player = { nickname: string; avatar: string };
 export type DailyNote = {day: number; body: string; sweet: import("./gifts").Sweet | null};
 export type FinalNote = Pick<DailyNote, "body" | "sweet"> & {id: string};
 export type ReceivedNote = DailyNote & {final_id: string | null};
+export type ReceivedGift = Omit<ReceivedNote, "body">;
 export type ReceivedNotePage = {notes: ReceivedNote[]; count: number; page: number; pages: number};
 type Prompt = Record<string, string>;
 export type Mission = {

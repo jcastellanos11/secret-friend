@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import i18next from "i18next";
 import { Dialog } from "./Dialog";
+import { request, restoreSession, type ReceivedGift } from "./api";
 import { drawJarShare, jarThemes } from "./drawJarShare";
-import { gifts, type Sweet } from "./gifts";
+import { gifts } from "./gifts";
 import { jarImage } from "./jarArtwork";
 
 const t = (key: string) => i18next.t(key);
 
-type ShareGift = {id: string; gift: Sweet};
+function shareGift(note: ReceivedGift) {
+  return {id: note.final_id ? `final:${note.final_id}` : String(note.day), gift: note.sweet ?? ("letter" as const)};
+}
 
 function download(file: File) {
   const url = URL.createObjectURL(file);
@@ -20,8 +23,9 @@ function download(file: File) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function ShareJar({items, profile, close}: {
-  items: ShareGift[];
+export function ShareJar({collection, roomId, profile, close}: {
+  collection: ReceivedGift[];
+  roomId?: string;
   profile: {nickname: string; avatar: string};
   close: () => void;
 }) {
@@ -36,9 +40,14 @@ export function ShareJar({items, profile, close}: {
   const [showName, setShowName] = useState(false);
   const [showAvatar, setShowAvatar] = useState(false);
   const [showCount, setShowCount] = useState(false);
-  const [excluded, setExcluded] = useState<string[]>([]);
+  const [excluded, setExcluded] = useState(() => new Set<string>());
+  const [received, setReceived] = useState<ReceivedGift[]>();
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const items = useMemo(() => (roomId ? received : collection)?.map(shareGift), [roomId, received, collection]);
+  const ready = Boolean(image && items && !error && !loadFailed);
   const defaultTitle = t("jar");
-  const count = i18next.t("shareSurprises", {count: items.length});
+  const count = i18next.t("shareSurprises", {count: items?.length ?? 0});
 
   useEffect(() => {
     const artwork = new Image();
@@ -49,13 +58,22 @@ export function ShareJar({items, profile, close}: {
   }, []);
 
   useEffect(() => {
-    if (!image || !canvas.current) return;
+    if (!roomId) return;
+    const controller = new AbortController();
+    request<ReceivedGift[]>("received-notes/gifts", undefined, restoreSession(), roomId, controller.signal)
+      .then(notes => { if (!controller.signal.aborted) setReceived(notes.slice().reverse()); },
+        () => { if (!controller.signal.aborted) setLoadFailed(true); });
+    return () => controller.abort();
+  }, [roomId, retry]);
+
+  useLayoutEffect(() => {
+    if (!image || !items || !canvas.current) return;
     try {
       drawJarShare(canvas.current, image, {
         theme, story, title: title.trim() || defaultTitle, message,
         name: showName ? profile.nickname : "", avatar: showAvatar ? profile.avatar : "",
         count: showCount ? count : "",
-        gifts: items.filter(item => !excluded.includes(item.id)).map(item => gifts[item.gift]),
+        gifts: items.filter(item => !excluded.has(item.id)).map(item => gifts[item.gift]),
         origin: window.location.origin,
       });
       setError(false);
@@ -63,7 +81,7 @@ export function ShareJar({items, profile, close}: {
   }, [image, theme, story, title, defaultTitle, message, showName, showAvatar, showCount, count, profile, items, excluded]);
 
   async function exportImage(share: boolean) {
-    if (!canvas.current || !image || error || sharing) return;
+    if (!canvas.current || !ready || sharing) return;
     try {
       // Encode synchronously on click so native sharing keeps user activation.
       const png = canvas.current.toDataURL("image/png");
@@ -88,9 +106,13 @@ export function ShareJar({items, profile, close}: {
   return <Dialog wide className="share-jar" title={t("shareJar")} close={close}>
     <div className="share-jar-layout">
       <div className="share-jar-preview">
-        <canvas ref={canvas} role="img" aria-label={t("sharePreview")} hidden={!image || error} />
-        {!image && !error && <p role="status">{t("shareLoading")}</p>}
-        {error && <p role="alert">{t("shareImageError")}</p>}
+        <canvas ref={canvas} role="img" aria-label={t("sharePreview")} hidden={!ready} />
+        {!ready && !error && !loadFailed && <p role="status">{t("shareLoading")}</p>}
+        {(error || loadFailed) && <p role="alert">{t(loadFailed ? "unavailable" : "shareImageError")}</p>}
+        {loadFailed && <button onClick={() => {
+          setLoadFailed(false);
+          setRetry(value => value + 1);
+        }}>{t("tryAgain")}</button>}
       </div>
       <div className="grid min-w-0 gap-2">
         <div className="pair">
@@ -116,15 +138,20 @@ export function ShareJar({items, profile, close}: {
           onChange={e => setShowAvatar(e.target.checked)} />{t("shareAvatar")}</label>
         <label className="share-option"><input type="checkbox" checked={showCount}
           onChange={e => setShowCount(e.target.checked)} />{t("shareCount")}</label>
-        {items.length > 0 && <fieldset>
+        {items && items.length > 0 && <fieldset>
           <legend>{t("shareIncludedGifts")}</legend>
           <div className="share-gifts">
             {items.map(({id, gift}, index) => <label className="avatar" key={id}>
-              <input className="sr-only" type="checkbox" checked={!excluded.includes(id)}
+              <input className="sr-only" type="checkbox" checked={!excluded.has(id)}
                 aria-label={`${index + 1}. ${t(gift)}`}
                 onChange={e => {
                   const included = e.target.checked;
-                  setExcluded(current => included ? current.filter(key => key !== id) : [...current, id]);
+                  setExcluded(current => {
+                    const next = new Set(current);
+                    if (included) next.delete(id);
+                    else next.add(id);
+                    return next;
+                  });
                 }} />
               <span aria-hidden="true">{gifts[gift]}</span>
             </label>)}
@@ -133,8 +160,8 @@ export function ShareJar({items, profile, close}: {
       </div>
     </div>
     <div className="mt-4 flex flex-wrap gap-2">
-      <button disabled={!image || error || sharing} onClick={() => void exportImage(false)}>{t("downloadImage")}</button>
-      <button className="primary" disabled={!image || error || sharing}
+      <button disabled={!ready || sharing} onClick={() => void exportImage(false)}>{t("downloadImage")}</button>
+      <button className="primary" disabled={!ready || sharing}
         onClick={() => void exportImage(true)}>{t("shareImage")}</button>
     </div>
   </Dialog>;

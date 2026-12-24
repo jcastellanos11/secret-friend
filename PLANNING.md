@@ -134,6 +134,8 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 - The combined private inbox keeps both note types accessible with newest-first pagination, preserved read keys and the existing moderation filters. Home reuses the confetti effect for Christmas on December 24–25 in the room timezone.
 - Four focused SQLite tests and 18 frontend tests passed. The PostgreSQL-only concurrency test was skipped. The production build and static timezone and reduced-motion checks passed. Browser acceptance is pending. No schema change was needed.
 
+- Share My Jar exports gifts from the complete combined inbox and packs larger collections inside the original artwork. Verified in 20 frontend tests and the production build, including a 964-gift layout and repeated emojis drawn in both formats. The focused SQLite test verified exact gift projection and moderation for 29 mixed notes. Native browser sharing remains a manual check.
+
 ## Minimal implementation design (proposed)
 
 Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/auth, missions, scoring/settlement, moderation and results. No generic game engine.
