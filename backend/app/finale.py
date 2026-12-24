@@ -175,8 +175,10 @@ def sent_final_notes(identity=Depends(room_session), pool: Engine = Depends(engi
 
 
 def check_meeting(pool, identity, now, jpeg=None):
+    started = monotonic()
     with pool.begin() as db:
         room, me = authenticate(db, identity)
+        now += timedelta(seconds=monotonic() - started)
         scoring.advance(db, room, now)
         if room.drawn_at and scoring.cutoff(room, room.days) <= now < scoring.upload_until(room):
             if jpeg is not None:

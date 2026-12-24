@@ -39,8 +39,11 @@ export type Mission = {
   replace_until?: string | null; photo_revision?: string | null;
   status: "offered" | "accepted" | "submitted" | "rated" | "auto_rated" | "rejected" | "protected" | "expired";
 };
+export type AwardNomination = {
+  category: string; kind: "positive" | "joke"; rank: number; metric: number; winner: boolean; points: number;
+};
 export type Standing = {
-  player: string; recipient: string | null; score: number; rank: number; awards: string[];
+  player: string; recipient: string | null; score: number; rank: number; awards: string[]; award_results?: AwardNomination[];
   notes: number; assigned: number; completed: number; declined: number; rejected_by_friend: number;
   committed_days: number; unfinished: number; missed: number; mean_rating: number | null; favorites: number;
 };

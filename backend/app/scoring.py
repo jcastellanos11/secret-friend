@@ -3,6 +3,8 @@ from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from .awards import standings
 from . import compensation
@@ -213,17 +215,29 @@ def finalize(db, room, now):
              if not p.suspended and p.giver in active and p.recipient in active}
     ballots = db.execute(select(votes).where(
         votes.c.room_id == room.id, votes.c.voter.in_(active))).all()
-    solvers = set()
+    reveal = reveal_time(room)
+    identity_events = []
     for ballot in ballots:
         if ballot.guess and pairs.get(ballot.guess) == ballot.voter:
-            solvers.add(ballot.voter)
             bonus = 2 * room.days
-            score(db, room, ballot.voter, room.days, "solver", bonus, now)
-            score(db, room, ballot.guess, room.days, "discovered", -bonus, now)
-    scores = dict.fromkeys(active, 0)
-    scores.update(db.execute(select(score_events.c.player_id, func.sum(score_events.c.amount)).where(
+            identity_events.extend((score_row(room, ballot.voter, room.days, "solver", bonus, reveal),
+                                    score_row(room, ballot.guess, room.days, "discovered", -bonus, reveal)))
+    if identity_events:
+        db.execute(score_events.insert().values(identity_events))
+    rows = standings(db, room, active, relationships, pairs, ballots, MAX_COMPLETED, reveal)
+    bonuses = [score_row(room, row.player, room.days, "award:" + award.category, award.points, reveal)
+               for row in rows.values() for award in row.award_results if award.points]
+    if bonuses:
+        insert = sqlite_insert if db.dialect.name == "sqlite" else postgres_insert
+        db.execute(insert(score_events).values(bonuses).on_conflict_do_nothing(
+            index_elements=["room_id", "player_id", "day", "event"]))
+    for player, total in db.execute(select(score_events.c.player_id, func.sum(score_events.c.amount)).where(
         score_events.c.room_id == room.id, score_events.c.player_id.in_(active)
-    ).group_by(score_events.c.player_id)).all())
-    results = standings(db, room, scores, relationships, pairs, ballots, solvers, MAX_COMPLETED)
+    ).group_by(score_events.c.player_id)):
+        rows[player].score = total
+    results = []
+    for row in sorted(rows.values(), key=lambda row: (-row.score, row.player)):
+        row.rank = results[-1]["rank"] if results and results[-1]["score"] == row.score else len(results) + 1
+        results.append(row.model_dump())
     db.execute(finals.insert().values(room_id=room.id, standings=results, settled_at=now))
     notify_players(db, room.id, active, "final_reveal", "final", now)

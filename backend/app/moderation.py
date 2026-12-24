@@ -1,7 +1,8 @@
 """Room-only gallery and safety review. All changes use the gameplay room lock."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
 import re
+from time import monotonic
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -264,8 +265,10 @@ def photo_target(db, room, me, ref, now):
 @router.post("/reports", status_code=204)
 def report(body: s.Report, identity=Depends(room_session), pool: Engine = Depends(engine),
            now: datetime = Depends(utc_now)):
+    started = monotonic()
     with pool.begin() as db:
         room, me = authenticate(db, identity)
+        now += timedelta(seconds=monotonic() - started)
         scoring.advance(db, room, now)
         ref, subject = body.ref, None
         if body.kind == "photo":
@@ -332,8 +335,10 @@ def remove_photo(db, room, mid, now):
 @router.post("/withdraw", status_code=204)
 def withdraw(body: s.PhotoTarget, identity=Depends(room_session), pool: Engine = Depends(engine),
              now: datetime = Depends(utc_now)):
+    started = monotonic()
     with pool.begin() as db:
         room, me = authenticate(db, identity)
+        now += timedelta(seconds=monotonic() - started)
         scoring.advance(db, room, now)
         if db.execute(meeting_photos.delete().where(
                 meeting_photos.c.room_id == room.id, meeting_photos.c.id == body.id,
@@ -375,8 +380,10 @@ def expel(db, room, subject, now):
 @router.post("/resolve", status_code=204)
 def resolve(body: s.Resolution, identity=Depends(room_session), pool: Engine = Depends(engine),
             now: datetime = Depends(utc_now)):
+    started = monotonic()
     with pool.begin() as db:
         room, me = authenticate(db, identity)
+        now += timedelta(seconds=monotonic() - started)
         scoring.advance(db, room, now)
         case = next((c for c in queue(db, room, me) if c.id == body.id), None)
         if not case:

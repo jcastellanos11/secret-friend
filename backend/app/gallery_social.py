@@ -1,11 +1,12 @@
 """Room-scoped reactions and anonymous comments on published gallery photos."""
-from datetime import datetime
+from datetime import datetime, timedelta
+from time import monotonic
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import Engine, case, func, select
 
-from . import schemas as s
+from . import schemas as s, scoring
 from .auth import authenticate, authenticate_read, engine, read_snapshot, room_session
 from .clock import utc_now
 from .moderation import gallery, gallery_source
@@ -57,8 +58,13 @@ def require_photo(db, room, now, pid):
 @router.post("/react")
 def react(body: s.ReactToPhoto, identity=Depends(room_session), pool: Engine = Depends(engine),
           now: datetime = Depends(utc_now)) -> s.GalleryInteractions:
+    started = monotonic()
     with pool.begin() as db:
         room, me = authenticate(db, identity)
+        locked_at = now + timedelta(seconds=monotonic() - started)
+        # Capture the pre-reveal reactions before permitting a post-reveal edit.
+        if room.drawn_at and locked_at >= scoring.reveal_time(room) and not scoring.finalized(db, room):
+            scoring.advance(db, room, locked_at)
         require_photo(db, room, now, body.id)
         key = dict(room_id=room.id, photo_id=body.id, author_id=me.id)
         db.execute(reactions.delete().filter_by(**key))

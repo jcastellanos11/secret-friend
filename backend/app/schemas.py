@@ -330,6 +330,15 @@ class ReceivedNotePage(BaseModel):
     pages: int
 
 
+class AwardNomination(BaseModel):
+    category: str
+    kind: Literal["positive", "joke"]
+    rank: int
+    metric: float
+    winner: bool
+    points: int
+
+
 class Standing(BaseModel):
     player: str
     recipient: str | None
@@ -346,6 +355,7 @@ class Standing(BaseModel):
     favorites: int = 0
     mean_rating: float | None = None
     awards: list[str] = Field(default_factory=list)
+    award_results: list[AwardNomination] = Field(default_factory=list)
 
 
 class Finale(BaseModel):

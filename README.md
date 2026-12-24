@@ -199,10 +199,25 @@ TEST_POSTGRES=1 .venv/bin/python -m pytest -q
 Restart the API and frontend. Previously drawn rooms already past reveal settle on the next scheduled pass or access. Missing ballots count as unknown and abstention. Expired images are purged. Previously expired missions have no reliable acceptance history, so they do not count for Procrastinator. Existing rooms keep humorous awards off. The new room form enables them by default, lets the host turn them off and discloses the setting before joining.
 
 - **Home → Final vote** opens the private ballot at midnight on the last room-local day. Save or update choices until voting closes. Hosts can change upcoming voting close and reveal times from Event. Existing rooms keep voting open until their original reveal time unless the host changes the schedule. A participant can skip either choice. Self-votes and votes for nonmembers are invalid. A suspended incoming match disables guessing. Favorite voting remains independent.
-- **The big reveal** shows the player's giver, eligible assignments and competition-ranked standings. Expand each player to see statistics. Correct guesses transfer two points per configured day from the actual giver to the guesser. Missing and incorrect guesses, favorites, awards and meeting photos change no scores. Only aggregate vote totals and earned recognition appear in results. Individual ballots stay private.
-- The existing periodic job and request catch-up settle daily activities first. Identity events and the final snapshot commit together once under the room lock. Later moderation can hide images and revoke access without reopening scores. Expelled members are omitted. Suspended roles do not compete in affected comparisons. The [17 award rules](docs/SCORING.md#awards) include shared ties, manual ratings only for Creative Soul and no comparative teasing award when everyone eligible ties.
+- **The big reveal** shows the player's giver, eligible assignments and competition-ranked standings. Expand each player to see statistics. Correct guesses transfer two points per configured day from the actual giver to the guesser. Missing and incorrect guesses, favorite votes and meeting photos give no direct points. At reveal, each A1 positive trophy adds three points. Only aggregate vote totals and earned recognition appear in results. Individual ballots stay private.
+- The existing periodic job and request catch-up settle daily activities first. Identity events and the final snapshot commit together once under the room lock. Later moderation can hide images and revoke access without reopening scores. Expelled members are omitted. Suspended roles do not compete in affected comparisons. The A1 awards use room-wide activity totals and freeze ranked nominees, winners and metrics in the same snapshot. Previously finalized rooms retain the trophies already saved.
 - **Memory album** reuses the room gallery with days in chronological order followed by **Final gathering**. Optional meeting photos are accepted from the final activity cutoff until local midnight, including after reveal. They appear immediately with uploader nickname and avatar. The same size, format, metadata, reporting, removal and review protections apply. Use photos everyone agrees to share. Mission and meeting images expire 30 days after the scheduled reveal, independent of when settlement first ran.
 - The authenticated dashboard includes `play.finale` from final-day midnight. `POST /api/vote` accepts the caller's guess and favorite. `POST /api/meeting` accepts one image per request. The browser requests updates at phase boundaries. Use **Refresh** after another player's changes or if a device was asleep.
+
+### A1 awards
+
+Unfinalized rooms use the new award categories at reveal, including room `8XE4T7` if its snapshot has not been written. Positive awards create individual score events and the leaderboard includes the bonuses. The top three competition ranks are nominated, including ties. Enable teasing to include the zero-point joke categories. The full formulas are in [Scoring](docs/SCORING.md#a1-awards).
+
+The existing JSON snapshot and score ledger store A1 data. No database migration or backfill is required. To verify concurrent reveal locally against an isolated PostgreSQL test database, use
+
+```sh
+cd backend
+TEST_POSTGRES=1 .venv/bin/python -m pytest -q tests/test_game.py -k concurrent_award_finalization
+```
+
+SQLite verification passed 90 gameplay and room tests with seven PostgreSQL-only skips. The final focused award, scoring and gallery run passed 15 tests with one PostgreSQL-only skip. All 22 frontend tests, the production build and EN/ES/TR award render checks passed. The live PostgreSQL attempt was blocked by localhost socket permissions.
+
+For browser acceptance, open a fresh revealed room and compare award ranks, bonuses and score-history entries. Reload after a late reaction change and check that the saved awards and leaderboard are stable.
 
 ### The Grand Finale
 

@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api")
 ScoreAction = Literal["note", "assign", "rating", "automatic_rating", "missed_rating",
                       "no_mission", "missed_assignment", "triple", "reverse", "restore",
                       "solver", "discovered", "rating_adjustment", "second_review", "compensation_rate", "compensation_auto",
-                      "day1_game_incident_compensation", "other"]
+                      "day1_game_incident_compensation", "award", "other"]
 
 
 class ScoreEntry(BaseModel):
@@ -24,6 +24,7 @@ class ScoreEntry(BaseModel):
     action: ScoreAction
     amount: int
     created_at: datetime
+    award: str | None = None
 
 
 class ScoreHistory(BaseModel):
@@ -39,13 +40,13 @@ def action_for(event, automatically_rated):
     kind, _, ref = event.partition(":")
     if kind == "rate":
         return "automatic_rating" if ref in automatically_rated else "rating"
-    if kind in {"note", "assign", "missed_rating", "no_mission", "missed_assignment", "triple",
+    if kind in {"award", "note", "assign", "missed_rating", "no_mission", "missed_assignment", "triple",
                 "reverse", "restore", "solver", "discovered", "rating_adjustment", "second_review", "compensation_rate", "compensation_auto"}:
         return kind
     return "other"
 
 
-@router.get("/score-history")
+@router.get("/score-history", response_model_exclude_none=True)
 def history(player_id: MissionId | None = None, identity=Depends(room_session),
             now: datetime = Depends(utc_now), pool: Engine = Depends(engine)) -> ScoreHistory:
     with pool.begin() as db:
@@ -66,7 +67,8 @@ def history(player_id: MissionId | None = None, identity=Depends(room_session),
             missions.c.room_id == room.id, missions.c.status == "auto_rated")))
         # The audit shows minute-level times without exposing raw event keys or exact write times.
         entries = [ScoreEntry(day=row.day, action=action_for(row.event, automatic), amount=row.amount,
-                              created_at=scoring.utc(row.created_at).replace(second=0, microsecond=0))
+                              created_at=scoring.utc(row.created_at).replace(second=0, microsecond=0),
+                              award=row.event.partition(":")[2] if row.event.startswith("award:") else None)
                    for row in rows]
         earned = sum(row.amount for row in entries if row.amount > 0)
         penalties = sum(row.amount for row in entries if row.amount < 0)

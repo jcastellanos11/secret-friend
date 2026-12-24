@@ -29,14 +29,14 @@ All score events are authoritative on the server. Negative totals are allowed (p
 - Award assignment +1 for each valid mission when sent, including ordinary rejected missions. Reverse the point for substantiated misconduct, or a safety-cancelled mission pending review (restore only if cleared). This follows the user's per-mission reward but rejected-mission eligibility was not explicitly finalized.
 - Count valid ordinary assignments by their original assignment day, including ordinary declines and unfinished missions. Protected cancellations do not count. Each missing opportunity below three issues one compensation mission for the following day. On the final day a separate batch for missing opportunities is issued six hours before activity cutoff, preserving the previous day's batch. These missions use no ordinary assignment slots. A suspended relationship gets no recurring compensation.
 - The sender still loses 3 points for no duty assignment where responsible and eligible. Protected cancellations alone and suspension waive the missed-assignment penalty. The short-final-day waiver also applies when the day opens with a full same-day compensation batch for the recipient. Historical +5 events remain in the ledger.
-- Compensation missions give no points for assignment and no penalty for expiration. Their rated completions contribute to completion and performance awards. Manual compensation ratings contribute to Creative Soul. Compensation missions never count as ordinary assignments, declines or committed days.
+- Compensation missions give no points for assignment and no penalty for expiration. Their rated completions contribute to final statistics and meaningful activity. They do not qualify as ordinary mission ratings or completions for A1 awards. Compensation missions never count as ordinary assignments, declines or committed days.
 - Triple rejection penalty is once per relationship/day per participant role. Protected declines and safety reports never count. Both participants may incur different penalties through their two roles on the same day.
 - Unrated-photo fallback is applied once per submitted mission at its individual deadline; no penalty for a mission without submitted evidence. If moderation prevents rating or the final cutoff shortens the 12-hour window, protect the sender from penalty and still give recipient fallback if evidence is valid.
 - A player can send 3 completed missions and have 2 rejected attempts, for 5 ordinary attempts, before the three ordinary assignment slots are full. If every valid attempt earns +1, maximum regular daily score is 21 (1 note + 5 assignments + 15 received mission points). A rejection-free perfect day earns 19. Earlier 19-point maximum estimates assumed no extra rejected attempts. Protected cancellations can require separate adjustments; do not use a hardcoded daily maximum for score validation.
 - Guess bonus/penalty uses configured duration, not elapsed calendar days. Example: 5 days → ±10; 7 → ±14; 14 → ±28. Correct guess rewards guesser and penalizes their actual giver in one transaction. No bonus simply for remaining hidden. A suspended/expelled relationship is excluded from guess scoring.
 - Keep individual scores private until reveal; no live public leaderboard. Tied scores share rank (competition ranking default: 1, 1, 3).
 
-A second reviewer receives no points. Only completed reviews affect points or the manual-rating average used for awards. An expired or invalidated review leaves the original score unchanged.
+A second reviewer receives no points. Only completed reviews affect points or the final average rating received. A1 generosity and cruelty use the original manual rating given by the sender. An expired or invalidated review leaves the original score unchanged.
 
 ## Example (7-day game)
 
@@ -44,7 +44,20 @@ Player sends 6 notes, assigns 12 valid missions, receives mission ratings totali
 
 Finale notes do not award points, consume ordinary note quotas or count toward note awards. The final identity adjustment uses the last ballot saved before the voting close and is applied at revelation.
 
-## Awards
+## A1 awards
+
+At reveal, freeze awards from valid gameplay by active members, then apply +3 for every positive trophy before computing the leaderboard. Use competition ranks per category (1, 1, 3), retain every rank up to 3 and award all first-place ties. Optional joke trophies award zero points and require teasing to be enabled. Preserve earlier final snapshots as stored.
+
+- **Most Committed** ranks by fully fulfilled applicable days after Day 1. Each day requires one ordinary note and one valid ordinary assignment when the outgoing match is available, completion of the actionable ordinary missions received (up to the daily submission limit), and timely evaluation where the existing missed-evaluation rule applies. Group duties by the originating mission day. Treat a safety-cancelled offer or moderated note as excused for duty purposes. Suspended duties and unavailable photos are excused.
+- **The Favorite** ranks by valid favorite ballots received. **The Joker** and **Most Loved** rank by laughter and heart reactions on visible gallery photos, respectively. **The Puker** ranks by vomiting reactions given. Count one saved reaction per active author and photo at reveal, excluding self-reactions and unavailable photos.
+- **Most Generous** and **The Cruel One** rank the highest and lowest exact average of original manual ratings given on valid ordinary photos. Require three such evaluations.
+- **The Abandoned** ranks by missing ordinary notes (up to one per day) plus missing ordinary offers (up to three per day) from the player's active assigned sender. Count normally rejected offers and excuse protected offers. Waive remaining mission shortages on days when the recipient reaches three ordinary rejections. Include Day 1. Skip the category if the room had no valid ordinary notes or offers.
+- **Most Creative** ranks by valid custom ordinary missions assigned. **The Brave** ranks by number of valid ordinary missions completed, requiring at least one and no normal rejections or unfinished eligible received missions.
+- **The Ghost** ranks lowest in meaningful activity. Count valid ordinary notes, ordinary offers, valid ordinary and compensation completions, and valid manual ordinary and compensation evaluations. **The Dry One** ranks by fewest valid ordinary notes. These lowest-activity categories require a difference among eligible players and a nonzero activity baseline. Excuse safety-related losses in the corresponding activity. Ghost also requires active incoming and outgoing matches and at least one actionable received mission. **The Chicken** ranks by ordinary rejections and **The Salty One** by second-review requests on valid evidence.
+
+Skip empty categories and zero-event categories, other than the qualifying lowest-count comparisons. Grand Finale notes do not contribute to A1.
+
+## Legacy awards for previously finalized rooms
 
 These are recognitions, not extra points. Names and translations are proposed display strings; stable identifiers are authoritative. At reveal, calculate from eligible non-expelled players and valid activity. Multiple awards per person and shared ties are allowed. No award when nobody qualifies. Safety-related declines, removed content and suspended periods must not disadvantage innocent players. For comparisons affected by suspension, exclude participants without sufficient opportunity; default: only players with fully eligible role-days qualify for that role's comparative awards, except identity awards and overall score. Offer room-level toggle for teasing awards (default on only if disclosed before joining).
 

@@ -144,6 +144,13 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 
 - The interactive jar now lays out the full mixed inbox at once with the same packing used by exports. Existing API pages load four at a time in the background, and the chronological history remains a full-size selection alternative. Verified in 22 frontend tests, EN/ES/TR static rendering, and the production build. Manual browser interaction remains pending.
 
+## A1 awards engine
+
+- Finalization aggregates room activity, ranks nominees and ties, posts positive bonuses, and writes the ranked leaderboard and award results in the existing snapshot transaction. Previously finalized rooms retain their saved awards. No migration is needed.
+- Definitions for commitment, missing opportunities and meaningful activity are recorded in [Scoring](docs/SCORING.md#a1-awards).
+- Verified 90 SQLite gameplay and room tests, 15 focused regressions, 22 frontend tests, the production build and EN/ES/TR result rendering. The rollback regression confirmed that a failed reveal preserves no partial award events. PostgreSQL concurrency remains pending because the sandbox denied the local connection.
+
+
 ## Minimal implementation design (proposed)
 
 Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/auth, missions, scoring/settlement, moderation and results. No generic game engine.

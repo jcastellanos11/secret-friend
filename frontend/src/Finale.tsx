@@ -3,7 +3,7 @@ import { Confetti } from "./Confetti";
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog } from "./Dialog";
 import i18next from "i18next";
-import type { Dashboard, Finale, Standing } from "./api";
+import type { AwardNomination, Dashboard, Finale, Standing } from "./api";
 import type { Action } from "./Safety";
 
 const t = (key: string) => i18next.t(key);
@@ -20,17 +20,19 @@ const awards = {
   ghost: ["👻", "notes"], lazy: ["🐼", "completed"], sleepy: ["😴", "assigned"],
   busted: ["💡"], chicken: ["🐔", "declined"], procrastinator: ["⏳", "unfinished"],
   judge: ["⚖️", "missed"], too_far: ["🌶️", "rejected_by_friend"],
+  joker: ["😂"], loved: ["❤️"], generous: ["🎁"], abandoned: ["🏝️"], custom_creative: ["🎨"],
+  salty: ["🧂"], dry: ["🌵"], puker: ["🤮"], cruel: ["🌶️"],
 } as const;
 
 const humorousAwards = new Set([
   "ghost", "lazy", "sleepy", "busted", "chicken", "procrastinator", "judge", "too_far",
 ]);
 
-function awardPalette(id: string) {
-  return humorousAwards.has(id) ? "award-blue" : "award-gold";
+function awardPalette(id: string, result?: AwardNomination) {
+  return (result ? result.kind === "joke" : humorousAwards.has(id)) ? "award-blue" : "award-gold";
 }
 
-function EligibilityInfo() {
+function EligibilityInfo({ranked}: {ranked: boolean}) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLSpanElement>(null);
   const id = useId();
@@ -61,7 +63,7 @@ function EligibilityInfo() {
       aria-controls={id} aria-describedby={open ? id : undefined}
       onFocus={event => { if (event.currentTarget.matches(":focus-visible")) setOpen(true); }}
       onBlur={() => setOpen(false)} onClick={() => setOpen(true)}>ⓘ</button>
-    <span id={id} role="tooltip" hidden={!open} className="award-popover">{t("awardEligibility")}</span>
+    <span id={id} role="tooltip" hidden={!open} className="award-popover">{t(ranked ? "awardRankedEligibility" : "awardEligibility")}</span>
   </span>;
 }
 
@@ -106,7 +108,7 @@ export function FinalePanel({finale, data, roomId}: {
 }) {
   const {members, me} = data;
   const {standings} = finale;
-  const [chosen, choose] = useState<{id: keyof typeof awards; row: Standing}>();
+  const [chosen, choose] = useState<{id: keyof typeof awards; row: Standing; result?: AwardNomination}>();
   const [details, setDetails] = useState<Standing>();
   const [celebrate, setCelebrate] = useState(false);
   const revealed = standings !== null;
@@ -141,12 +143,16 @@ export function FinalePanel({finale, data, roomId}: {
       </h3>
       <small>{t("gaveTo")} · {name(row.recipient)}</small>
       <div className="awards-grid">
-        {row.awards.map(id => {
+        {(row.award_results?.length
+          ? row.award_results.map(result => ({id: result.category, result}))
+          : row.awards.map(id => ({id, result: undefined}))).map(({id, result}) => {
           const meta = awards[id as keyof typeof awards];
           if (!meta) return null;
-          return <button className={`award-tile ${awardPalette(id)}`} key={id} aria-haspopup="dialog"
-            onClick={() => choose({id: id as keyof typeof awards, row})}>
-            <span aria-hidden="true">{meta[0]}</span>{t("award_" + id)}
+          return <button className={`award-tile ${awardPalette(id, result)}`} key={id} aria-haspopup="dialog"
+            onClick={() => choose({id: id as keyof typeof awards, row, result})}>
+            <span aria-hidden="true">{meta[0]}</span>{t((result && (id === "favorite" || id === "brave") ? "rankedAward_" : "award_") + id)}
+            {result && <small>{result.winner ? result.points ? "+" + result.points + " " + t("points") : t("awardWinner")
+              : i18next.t("awardNominee", {rank: result.rank})}</small>}
           </button>;
         })}
       </div>
@@ -157,11 +163,16 @@ export function FinalePanel({finale, data, roomId}: {
         <dd>{details[key]?.toLocaleString(i18next.language, {maximumFractionDigits: 2}) ?? "—"}</dd>
       </div>)}</dl>
     </Dialog>}
-    {chosen && <Dialog className={`award-dialog ${awardPalette(chosen.id)}`} titleAction={<EligibilityInfo />}
-      title={awards[chosen.id][0] + " " + t("award_" + chosen.id)} close={() => choose(undefined)}>
-      <p>{t("criterion_" + chosen.id)}</p>
+    {chosen && <Dialog className={`award-dialog ${awardPalette(chosen.id, chosen.result)}`} titleAction={<EligibilityInfo ranked={Boolean(chosen.result)} />}
+      title={awards[chosen.id][0] + " " + t((chosen.result && (chosen.id === "favorite" || chosen.id === "brave") ? "rankedAward_" : "award_") + chosen.id)} close={() => choose(undefined)}>
+      <p>{t((chosen.result ? "rankedCriterion_" : "criterion_") + chosen.id)}</p>
       <p className="mt-3 font-bold">{name(chosen.row.player)}</p>
-      {awards[chosen.id].length > 1 && <dl>{awards[chosen.id].slice(1).map(field => {
+      {chosen.result && <dl>
+        <div><dt>{t("awardPlace")}</dt><dd>#{chosen.result.rank}</dd></div>
+        <div><dt>{t("awardMetric")}</dt><dd>{chosen.result.metric.toLocaleString(i18next.language, {maximumFractionDigits: 2})}</dd></div>
+        <div><dt>{t("points")}</dt><dd>{chosen.result.points ? "+" : ""}{chosen.result.points}</dd></div>
+      </dl>}
+      {!chosen.result && awards[chosen.id].length > 1 && <dl>{awards[chosen.id].slice(1).map(field => {
         const key = field as typeof stats[number] | "score";
         return <div key={key}><dt>{t(key === "score" ? "score" : "stat_" + key)}</dt>
           <dd>{chosen.row[key]?.toLocaleString(i18next.language, {maximumFractionDigits: 2}) ?? "—"}</dd>

@@ -128,6 +128,11 @@ def test_evidence_and_mixed_limit(client, pair):
     assert play(client, giver)["score"] == 5
     assert play(client, recipient)["score"] == 15
     assert play(client, giver)["next_attempt"] is None
+    giver_id = me(client, giver)["me"]
+    at(6, 17)
+    winner = next(row for row in play(client, giver)["finale"]["standings"] if row["player"] == giver_id)
+    generous, = [item for item in winner["award_results"] if item["category"] == "generous"]
+    assert generous["winner"] and generous["metric"] == 5 and generous["points"] == 3
 
 
 def test_parallel_assignments_release_declined_slots_and_keep_quota(client, pair):
@@ -751,7 +756,7 @@ def test_final_gallery_publishes_at_activity_close_before_reveal(client, pair, p
     run(pool, reveal)
     result = next(row for row in play(client, viewer)["finale"]["standings"] if row["player"] == player_id)
     assert result["completed"] == 4 and result["mean_rating"] == 5
-    assert {"coolest", "creative", "favorite"} <= set(result["awards"])
+    assert {"favorite", "loved"} <= set(result["awards"]) and "brave" not in result["awards"]
     assert feed() == published
 
 
@@ -782,11 +787,11 @@ def test_private_editable_ballot_and_exact_reveal(client, pair, pool):
     result = play(client, host)["finale"]
     assert result["ballot"] is None and not result["voting"]
     rows = result["standings"]
-    assert [p["rank"] for p in rows] == [1, 2, 2, 4]
-    assert [p["score"] for p in rows] == [20, 10, 10, 0]
+    assert [p["rank"] for p in rows] == [1, 2, 3, 4]
+    assert [p["score"] for p in rows] == [20, 13, 10, 0]
     by_id = {p["player"]: p for p in rows}
-    assert by_id[g]["recipient"] == r and "solver" in by_id[r]["awards"]
-    assert "golden" in by_id[r]["awards"] and "favorite" in by_id[h]["awards"]
+    assert by_id[g]["recipient"] == r and by_id[r]["score"] == 20
+    assert by_id[h]["awards"] == ["favorite"]
     assert "disguise" not in by_id[g]["awards"] and "busted" not in by_id[g]["awards"]
     assert play(client, giver)["score"] == 0
     with pool.connect() as db:
@@ -856,7 +861,9 @@ def test_meeting_album_windows_permissions_and_retention(client, pair, pool):
     at(6, 21)
     assert upload().status_code == 409
     view = play(client, receiver)
-    assert view["score"] == before and not view["finale"]["can_upload"]
+    own = next(row for row in view["finale"]["standings"] if row["player"] == me(client, receiver)["me"])
+    assert own["awards"] == ["brave"]
+    assert view["score"] == before + 3 and not view["finale"]["can_upload"]
     expiry = datetime(2030, 2, 5, 17, tzinfo=timezone.utc)
     run(pool, expiry)
     app.dependency_overrides[utc_now] = lambda: expiry
@@ -867,7 +874,7 @@ def test_meeting_album_windows_permissions_and_retention(client, pair, pool):
         assert not db.scalar(select(meeting_photos.c.id))
 
 
-def test_all_awards_from_play_and_shared_ties(client, pair, pool):
+def test_award_statistics_from_play_and_shared_favorite(client, pair, pool):
     from app.tables import rooms
     giver, receiver, host = pair
     with pool.begin() as db:
@@ -891,29 +898,32 @@ def test_all_awards_from_play_and_shared_ties(client, pair, pool):
     rows = play(client, host)["finale"]["standings"]
     by_id = {p["player"]: p for p in rows}
     assert by_id[r]["mean_rating"] == 5 and by_id[r]["completed"] == 2
-    assert by_id[r]["unfinished"] == 1 and by_id[g]["committed_days"] == 1
-    assert {"solver", "favorite", "brave", "creative", "coolest", "chicken",
-            "procrastinator", "disguise"} <= set(by_id[r]["awards"])
-    assert {"sweetest", "judge", "committed", "too_far", "busted"} <= set(by_id[g]["awards"])
-    assert {"lazy", "sleepy", "ghost", "favorite"} <= set(by_id[h]["awards"])
-    assert len({award for p in rows for award in p["awards"]}) == 17
-    assert all(("golden" in p["awards"]) == (p["rank"] == 1) for p in rows)
+    assert by_id[r]["unfinished"] == 1 and by_id[g]["committed_days"] == 0
+    assert {"favorite", "chicken"} <= set(by_id[r]["awards"])
+    assert not {"brave", "generous"} & set(by_id[r]["awards"])
+    assert "custom_creative" in by_id[g]["awards"]
+    assert "favorite" in by_id[h]["awards"]
+    for candidate in (r, h):
+        nomination, = [item for item in by_id[candidate]["award_results"] if item["category"] == "favorite"]
+        assert nomination == dict(category="favorite", kind="positive", rank=1, metric=1, winner=True, points=3)
+    assert all(nomination["points"] == 0 for row in rows for nomination in row["award_results"]
+               if nomination["kind"] == "joke")
 
 
-def test_protected_awards_and_unanimous_teasing_suppression(client, pair, pool):
+def test_safety_cancellation_is_not_a_rejection_or_creative_offer(client, pair, pool):
     from app.tables import rooms
+
     giver, receiver, host = pair
     with pool.begin() as db:
         db.execute(rooms.update().where(rooms.c.id == giver["room_id"]).values(teasing=True))
     assert decision(client, receiver, offer(client, giver), "protect").status_code == 204
     offer(client, host)
+    g = me(client, giver)["me"]
     at(6, 17)
     rows = play(client, host)["finale"]["standings"]
-    assert all(not {"ghost", "lazy", "chicken", "too_far", "procrastinator", "judge"} & set(row["awards"])
-               for row in rows)
-    assert all(row["declined"] == 0 for row in rows)
-    g = me(client, giver)["me"]
-    assert "sleepy" not in next(row for row in rows if row["player"] == g)["awards"]
+    assert all("chicken" not in row["awards"] and row["declined"] == 0 for row in rows)
+    giver_row = next(row for row in rows if row["player"] == g)
+    assert giver_row["assigned"] == 0 and "custom_creative" not in giver_row["awards"]
 
 
 def test_notifications_delivery_privacy_and_read_status(client, pair, pool):
@@ -1079,7 +1089,7 @@ def test_score_history_permissions_and_historical_adjustment_rank(client, pair, 
     at(6, 17)
     result = play(client, giver)["finale"]["standings"]
     assert (result[0]["player"], result[0]["score"], result[0]["rank"]) == (g, 12, 1)
-    assert {"golden", "judge"} <= set(result[0]["awards"])
+    assert result[0]["awards"] == []
     assert result[0]["missed"] == 1
     assert client.get(query, headers=headers(giver)).json()["score"] == result[0]["score"]
 
@@ -1396,7 +1406,7 @@ def test_compensation_private_evaluation_and_awards(client, pair, pool, monkeypa
     row = next(p for p in play(client, recipient)["finale"]["standings"] if p["player"] == me(client, recipient)["me"])
     assert row["completed"] == 1 and row["mean_rating"] == 5
     assert row["assigned"] == row["declined"] == row["committed_days"] == 0
-    assert {"coolest", "creative"} <= set(row["awards"])
+    assert not {"brave", "generous", "custom_creative"} & set(row["awards"])
 
 
 @pytest.mark.parametrize("no_reviewer", [False, True])
@@ -1903,3 +1913,161 @@ def test_combined_jar_pages_keep_both_note_types_and_hide_reports(client, pair):
         {key: value for key, value in note.items() if key != "body"} for note in remaining]
     at(6, 21)
     assert jar(receiver).json()["count"] == len(remaining)
+
+
+def test_award_competition_ranks_include_first_and_third_place_ties():
+    from app.awards import nominate
+    from app.schemas import Standing
+
+    metrics = {"a": 9, "b": 9, "c": 7, "d": 7, "e": 4}
+    rows = {p: Standing(player=p, recipient=None, rank=0, score=0) for p in metrics}
+    nominate(rows, "favorite", metrics)
+    assert [(p, n.rank, n.points) for p, row in rows.items() for n in row.award_results] == [
+        ("a", 1, 3), ("b", 1, 3), ("c", 3, 0), ("d", 3, 0)]
+    nominate(rows, "cruel", metrics, lowest=True, joke=True)
+    assert rows["e"].awards == ["cruel"]
+    assert all(n.points == 0 for row in rows.values() for n in row.award_results if n.kind == "joke")
+
+
+@pytest.mark.parametrize("late_evaluation", [False, True])
+def test_award_commitment_excludes_day_one_and_requires_timely_evaluation(client, pair, pool, late_evaluation):
+    giver, receiver, _ = pair
+    gid = me(client, giver)["me"]
+    for day in range(2, 6):
+        at(day + 1)
+        assert post(client, giver, "notes", day=day, body="Ordinary duty").status_code == 204
+        mid = offer(client, giver)
+        if day == 3:
+            submit(client, receiver, mid)
+            if not late_evaluation:
+                assert rate_photo(client, giver, mid, 4).status_code == 204
+    at(6, 17)
+    standing = next(row for row in play(client, giver)["finale"]["standings"] if row["player"] == gid)
+    assert standing["notes"] == 4
+    assert standing["committed_days"] == (3 if late_evaluation else 4)
+    assert ("committed" in standing["awards"]) == (not late_evaluation)
+
+
+def test_award_reactions_freeze_before_late_write_and_bonus_snapshot_is_atomic(client, pair, pool, monkeypatch):
+    from app import scoring
+    from app.tables import evidence, finals, rooms
+
+    giver, receiver, viewer = pair
+    with pool.begin() as db:
+        db.execute(rooms.update().where(rooms.c.id == giver["room_id"]).values(teasing=True))
+    g, r = [me(client, key)["me"] for key in (giver, receiver)]
+    one = offer(client, giver)
+    two = offer(client, giver)
+    submit(client, receiver, one)
+    submit(client, receiver, two)
+    with pool.connect() as db:
+        photo = dict(db.execute(select(evidence.c.mission_id, evidence.c.photo_id)).all())
+    at(2, 21)
+    for actor, item, reaction in [
+        (giver, one, "laugh"), (viewer, two, "heart"), (giver, two, "sick"), (receiver, one, "laugh"),
+    ]:
+        assert post(client, actor, "gallery/react", id=photo[item], reaction=reaction).status_code == 200
+    at(6, 15)
+    assert post(client, viewer, "vote", favorite=r).status_code == 204
+    assert play(client, receiver)["finale"]["standings"] is None
+    reveal = at(6, 17)
+    original_notify = scoring.notify_players
+
+    def interrupt(db, room_id, players, kind, key, now):
+        if kind == "final_reveal":
+            raise RuntimeError("final snapshot failure")
+        return original_notify(db, room_id, players, kind, key, now)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(scoring, "notify_players", interrupt)
+        with pytest.raises(RuntimeError, match="final snapshot failure"):
+            run(pool, reveal)
+    with pool.connect() as db:
+        assert db.scalar(select(finals.c.room_id)) is None
+        assert db.scalar(select(score_events.c.event).where(score_events.c.event.startswith("award:"))) is None
+
+    # A social write is the first request at reveal. It snapshots the earlier heart reaction.
+    assert post(client, viewer, "gallery/react", id=photo[two], reaction="laugh").status_code == 200
+    snapshot = play(client, receiver)["finale"]["standings"]
+    rows = {row["player"]: row for row in snapshot}
+    assert rows[r]["rank"] == 1
+    assert {"joker", "loved", "favorite", "brave"} <= set(rows[r]["awards"])
+    assert "puker" in rows[g]["awards"]
+    assert {item["category"]: item["metric"] for item in rows[r]["award_results"] if item["category"] in
+            ("joker", "loved")} == {"joker": 1, "loved": 1}
+    history = client.get("/api/score-history", headers=headers(receiver)).json()
+    bonuses = [entry for entry in history["entries"] if entry["action"] == "award"]
+    assert len(bonuses) == len({entry["award"] for entry in bonuses}) and all(entry["amount"] == 3 for entry in bonuses)
+    assert {entry["award"] for entry in bonuses} == set(rows[r]["awards"])
+    assert history["score"] == rows[r]["score"]
+    run(pool, reveal)
+    run(pool, reveal)
+    assert play(client, receiver)["finale"]["standings"] == snapshot
+
+
+def test_preexisting_award_snapshot_is_never_recalculated(client, pair, pool):
+    from app.tables import finals
+
+    giver, _, _ = pair
+    pid = me(client, giver)["me"]
+    reveal = at(6, 17)
+    legacy = [{"player": pid, "recipient": None, "rank": 1, "score": 42, "awards": ["golden", "committed"]}]
+    with pool.begin() as db:
+        db.execute(finals.insert().values(room_id=giver["room_id"], standings=legacy, settled_at=reveal))
+    run(pool, reveal)
+    row, = play(client, giver)["finale"]["standings"]
+    assert row["awards"] == legacy[0]["awards"] and row["score"] == 42 and row["award_results"] == []
+    with pool.connect() as db:
+        assert db.scalar(select(finals.c.standings)) == legacy
+        assert db.scalar(select(score_events.c.event).where(score_events.c.event.startswith("award:"))) is None
+
+
+@pytest.mark.skipif(not POSTGRES, reason="requires PostgreSQL row locks")
+def test_concurrent_award_finalization_applies_each_bonus_once(client, pair, pool):
+    from app.tables import finals
+
+    giver, receiver, host = pair
+    r = me(client, receiver)["me"]
+    at(6, 15)
+    assert post(client, giver, "vote", favorite=r).status_code == 204
+    reveal = at(6, 17)
+    barrier = Barrier(3)
+
+    def start(key):
+        barrier.wait(timeout=5)
+        if key is None:
+            run(pool, reveal)
+        else:
+            assert play(client, key)["finale"]["standings"]
+
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        list(workers.map(start, [giver, host, None]))
+    with pool.connect() as db:
+        assert db.scalar(select(func.count()).select_from(finals)) == 1
+        assert db.execute(select(score_events.c.player_id, score_events.c.amount).where(
+            score_events.c.event == "award:favorite")).all() == [(r, 3)]
+
+
+def test_abandoned_counts_shortfalls_with_safety_and_finale_exclusions(client):
+    keys, _ = lobby(client)
+    appoint(client, keys)
+    assert post(client, keys[0], "draw").status_code == 204
+    at(2)
+    by_id = {me(client, key)["me"]: key for key in keys}
+    source = keys[0]
+    source_view = me(client, source)
+    recipient_id = next(p["id"] for p in source_view["members"]
+                        if p["nickname"] == source_view["recipient"]["nickname"])
+    recipient = by_id[recipient_id]
+    for giver in keys[1:]:
+        assert post(client, giver, "notes", day=1, body="One ordinary note").status_code == 204
+        for _ in range(3):
+            offer(client, giver)
+    assert decision(client, recipient, offer(client, source), "protect").status_code == 204
+    assert decision(client, recipient, offer(client, source), "reject").status_code == 204
+    at(6, 14)
+    assert post(client, source, "final-notes", recipient=recipient_id, body="Finale note").status_code == 204
+    at(6, 17)
+    row = next(row for row in play(client, recipient)["finale"]["standings"] if row["player"] == recipient_id)
+    result, = [item for item in row["award_results"] if item["category"] == "abandoned"]
+    assert result["rank"] == 1 and result["metric"] == 18 and result["points"] == 3

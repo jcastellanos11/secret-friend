@@ -4,7 +4,7 @@ import { request, restoreSession, type Dashboard } from "./api";
 import { Dialog } from "./Dialog";
 import { LoadingStatus, useSlowRequest } from "./Spinner";
 
-type Entry = {day: number; action: string; amount: number; created_at: string};
+type Entry = {day: number; action: string; amount: number; created_at: string; award?: string};
 type History = {earned: number; penalties: number; score: number; entries: Entry[]};
 const t = (key: string) => i18next.t(key);
 
@@ -62,7 +62,8 @@ export function ScoreHistory({roomId, timezone, members, me, revision, close}: {
         <h3 className="font-bold">{t("day")} {day}</h3>
         <ul>{entries.map((entry, index) => <li key={index}>
           <span>{entry.action === "day1_game_incident_compensation" && <span aria-hidden="true">🎁 </span>}
-            {t("scoreEvent_" + entry.action)}
+            {entry.award ? `🏆 ${t((entry.award === "favorite" || entry.award === "brave" ? "rankedAward_" : "award_") + entry.award)}`
+              : t("scoreEvent_" + entry.action)}
             <small><time dateTime={entry.created_at}>{timestamp.format(new Date(entry.created_at))}</time></small>
           </span>
           <strong className="shrink-0">{amounts.format(entry.amount)}</strong>
