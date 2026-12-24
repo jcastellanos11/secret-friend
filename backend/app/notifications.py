@@ -15,7 +15,7 @@ from .schemas import MissionId
 from .tables import assignments, notifications, players, rooms
 
 router = APIRouter(prefix="/api")
-Kind = Literal["note_received", "final_note_received", "mission_assigned", "mission_completed", "mission_rated",
+Kind = Literal["bonus_assigned", "bonus_review", "bonus_rated", "note_received", "final_note_received", "mission_assigned", "mission_completed", "mission_rated",
                "mission_auto_rated", "mission_rejected", "final_reveal",
                "second_review_assigned", "second_review_resolved", "compensation_available",
                "compensation_review", "compensation_rated"]

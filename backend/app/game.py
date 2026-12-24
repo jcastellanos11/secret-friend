@@ -18,7 +18,7 @@ from .photos import EvidenceImages, read_evidence, revision
 from .notifications import notify, notify_recipient
 from .finale import final_view, visible_final_notes
 from .second_reviews import REVIEW_WINDOW, definitive_rating, review_rows
-from .tables import accounts, assignments, evidence, final_notes, missions, notes, players, reports, second_reviews
+from .tables import bonus_missions, accounts, assignments, evidence, final_notes, missions, notes, players, reports, second_reviews
 from .tables import compensation_missions as compensation_items
 from .moderation import gallery, image, remove_photo_interactions, review, visible_photos
 
@@ -128,6 +128,28 @@ def compensation_view(db, room, me, day, now):
                                                        prompt=r.prompt) for r in reviews])
 
 
+def bonus_view(db, room, me, now):
+    b = bonus_missions.c
+    blocked = compensation.pending_reports(room.id)
+    own = db.execute(select(b.id, b.day, b.prompt, b.status, b.rating, b.review_id, b.review_deadline, b.completion_deadline,
+        (b.jpeg.is_not(None) & b.id.not_in(blocked)).label("has_photo")).where(b.room_id == room.id, b.player_id == me.id)
+                     .order_by(b.created_at, b.id))
+    missions = []
+    for m in own:
+        has_photo = m.has_photo
+        deadline = scoring.utc(m.completion_deadline) if m.status == "offered" else (
+            scoring.utc(m.review_deadline) if m.status == "submitted" else None)
+        missions.append(s.CompensationMission(id=m.id, day=m.day, prompt=m.prompt, status=m.status,
+            rating=m.rating, has_photo=has_photo, deadline=deadline,
+            replace_until=min(scoring.utc(m.completion_deadline), scoring.utc(m.review_deadline))
+                if m.status == "submitted" and has_photo and now < scoring.utc(m.completion_deadline) else None,
+            photo_revision=revision(m.review_id) if has_photo else None))
+    reviews = db.execute(compensation.reviewer_item(room.id, me.id, now, bonus_missions).with_only_columns(
+        b.review_id, b.review_deadline, b.prompt))
+    return dict(bonus=missions, bonus_reviews=[s.AnonymousReview(id=r.review_id, deadline=scoring.utc(r.review_deadline),
+                prompt=r.prompt) for r in reviews], bonus_choices=CATALOG if me.role == "host" else {})
+
+
 def assignment_block(room, day, sent, today, occupied, match_suspended) -> s.AssignmentBlock | None:
     if not day:
         return "day_closed"
@@ -163,6 +185,7 @@ def play_view(db, room, me, now, incoming_pair, outgoing_pair, *, include_galler
     return s.Play(
         **second_review_view(db, room, me, inbox, day, now, photos, incoming_suspended),
         **compensation_view(db, room, me, day, now),
+        **bonus_view(db, room, me, now),
         **notes_view(db, room, me, incoming, day),
         finale=final_view(db, room, me, now) if day in (0, room.days) else None,
         gallery=gallery(db, room, now) if include_gallery else [], cases=review(db, room, me), hidden_photos=sorted(hidden),

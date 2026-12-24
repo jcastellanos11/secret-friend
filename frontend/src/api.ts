@@ -53,7 +53,11 @@ export type Finale = {
   can_guess: boolean; can_upload: boolean; album_open: boolean;
   ballot: {guess: string | null; favorite: string | null} | null;
   standings: Standing[] | null;
+  published: boolean;
 };
+export function awaitingPublication(finale?: Finale | null) {
+  return finale?.standings != null && finale.published !== true;
+}
 export type SecondReviewResult = {status: "pending" | "completed" | "expired"; rating: number | null; definitive: number; deadline: string | null};
 export type CompensationMission = {
   id: string; day: number; prompt: Prompt; status: "offered" | "submitted" | "rated" | "auto_rated" | "expired";
@@ -74,6 +78,9 @@ export type Play = {
     assigned: number; assignments: number; assignment_block: AssignmentBlock | null;
     completions_left: number; rejections_left: number;
   };
+  bonus: CompensationMission[];
+  bonus_reviews: {id: string; prompt: Prompt; deadline: string}[];
+  bonus_choices: Record<string, Prompt>;
   compensation: CompensationMission[];
   compensation_reviews: {id: string; prompt: Prompt; deadline: string}[];
   compensation_checkpoint: string | null;

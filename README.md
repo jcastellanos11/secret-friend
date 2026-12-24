@@ -199,14 +199,14 @@ TEST_POSTGRES=1 .venv/bin/python -m pytest -q
 Restart the API and frontend. Previously drawn rooms already past reveal settle on the next scheduled pass or access. Missing ballots count as unknown and abstention. Expired images are purged. Previously expired missions have no reliable acceptance history, so they do not count for Procrastinator. Existing rooms keep humorous awards off. The new room form enables them by default, lets the host turn them off and discloses the setting before joining.
 
 - **Home → Final vote** opens the private ballot at midnight on the last room-local day. Save or update choices until voting closes. Hosts can change upcoming voting close and reveal times from Event. Existing rooms keep voting open until their original reveal time unless the host changes the schedule. A participant can skip either choice. Self-votes and votes for nonmembers are invalid. A suspended incoming match disables guessing. Favorite voting remains independent.
-- **The big reveal** shows the player's giver, eligible assignments and competition-ranked standings. Expand each player to see statistics. Correct guesses transfer two points per configured day from the actual giver to the guesser. Missing and incorrect guesses, favorite votes and meeting photos give no direct points. At reveal, each A1 positive trophy adds three points. Only aggregate vote totals and earned recognition appear in results. Individual ballots stay private.
+- **The big reveal** shows the player's giver, eligible assignments and competition-ranked standings. Expand each player to see statistics. Correct guesses transfer two points per configured day from the actual giver to the guesser. Missing and incorrect guesses, favorite votes and meeting photos give no direct points. At reveal, each A1 positive trophy adds five points. Only aggregate vote totals and earned recognition appear in results. Individual ballots stay private.
 - The existing periodic job and request catch-up settle daily activities first. Identity events and the final snapshot commit together once under the room lock. Later moderation can hide images and revoke access without reopening scores. Expelled members are omitted. Suspended roles do not compete in affected comparisons. The A1 awards use room-wide activity totals and freeze ranked nominees, winners and metrics in the same snapshot. Previously finalized rooms retain the trophies already saved.
 - **Memory album** reuses the room gallery with days in chronological order followed by **Final gathering**. Optional meeting photos are accepted from the final activity cutoff until local midnight, including after reveal. They appear immediately with uploader nickname and avatar. The same size, format, metadata, reporting, removal and review protections apply. Use photos everyone agrees to share. Mission and meeting images expire 30 days after the scheduled reveal, independent of when settlement first ran.
 - The authenticated dashboard includes `play.finale` from final-day midnight. `POST /api/vote` accepts the caller's guess and favorite. `POST /api/meeting` accepts one image per request. The browser requests updates at phase boundaries. Use **Refresh** after another player's changes or if a device was asleep.
 
 ### A1 awards
 
-Unfinalized rooms use the new award categories at reveal, including room `8XE4T7` if its snapshot has not been written. Positive awards create individual score events and the leaderboard includes the bonuses. The top three competition ranks are nominated, including ties. Enable teasing to include the zero-point joke categories. The full formulas are in [Scoring](docs/SCORING.md#a1-awards).
+Unfinalized rooms use the new award categories at reveal, including room `8XE4T7` if its snapshot has not been written. Positive awards create individual score events and the leaderboard includes the bonuses. The top four competition ranks are nominated, including ties. Enable teasing to include the zero-point joke categories. The full formulas are in [Scoring](docs/SCORING.md#a1-awards).
 
 The existing JSON snapshot and score ledger store A1 data. No database migration or backfill is required. To verify concurrent reveal locally against an isolated PostgreSQL test database, use
 
@@ -219,13 +219,43 @@ SQLite verification passed 90 gameplay and room tests with seven PostgreSQL-only
 
 For browser acceptance, open a fresh revealed room and compare award ranks, bonuses and score-history entries. Reload after a late reaction change and check that the saved awards and leaderboard are stable.
 
-### A2 The Grand Ceremony
+### Host bonus missions
 
-After reveal, Home and the reveal notification open a fullscreen story. It introduces each A1 award, shows an unranked nominee list, then reveals every saved winner and their bonus. Optional joke awards form their own chapter. The final leaderboard leads to the Trophy Room, where the ceremony can be replayed. Older snapshots present the saved leaderboard and trophies.
+During active gameplay, the host can open **Event → Assign bonus mission**, choose any active member and use the existing catalog or custom prompt form. Bonus missions and host evaluations appear under **Missions → Bonus Mission** and have their own notifications and pending tasks.
 
-Use Previous and Next or the arrow keys to move through the story. Auto-play is optional and pauses when the tab is hidden. Skip or Escape opens the Trophy Room. The ceremony uses the existing snapshot response and respects reduced motion.
+Each mission has 12 hours for photographic completion and 12 hours for host evaluation, capped at final activity close. Manual ratings award 1–5 points and valid unevaluated evidence falls back to +3. Assignment and evaluation give the host no points or inactivity penalty. Bonus activity and reactions on bonus photos are excluded from awards, ordinary statistics and compensation calculations. The existing gallery, private evidence replacement, deletion, reporting and retention flows apply.
 
-All 25 frontend tests and the production build passed. The managed browser was unavailable for interactive QA. On a phone and desktop, verify that nominee slides stay spoiler-free, Next reveals tied winners, Pause holds the slide, and the final scene and Skip both lead to the Trophy Room.
+Apply the additive table migration before restarting the backend.
+
+```sh
+cd backend
+.venv/bin/alembic upgrade 0017_bonus_missions
+```
+
+On Render, use `python -m alembic upgrade 0017_bonus_missions` from the backend service directory with its configured production database.
+
+Focused verification passed 23 SQLite regressions with two PostgreSQL-only skips, 28 frontend tests and the production build. The migration rendered PostgreSQL SQL offline. Live migration and multiplayer browser checks remain pending.
+
+### Host ceremony and Trophy Room
+
+At the scheduled revelation time, the final snapshot becomes ready for the host. The host opens the ceremony from Home and uses **Finish ceremony and publish results** on the final slide. Skip advances to that slide. Closing the ceremony returns the host to Home without publishing.
+
+Participants see a waiting screen until publication, with status refreshed every eight seconds while visible and on return to the tab. After publication, all participants can open the Trophy Room and replay the ceremony. Award bonuses are +5 and nominations cover the top four competition positions, including ties, for newly finalized rooms. Joke awards give zero points. Historical snapshots retain their saved scores and nominations.
+
+Apply revision `0016_final_publication` before restarting the updated backend. It adds a publication timestamp and marks existing finalized rooms as already published.
+
+```sh
+cd backend
+.venv/bin/alembic upgrade 0016_final_publication
+```
+
+On Render, run `python -m alembic upgrade 0016_final_publication` from the backend service directory with its configured production database.
+
+This phase implements frontend result hiding. Authenticated API responses still include finalized results before the host publishes them. Comprehensive backend filtering is deferred as requested.
+
+Focused SQLite regression tests passed 11 tests with one PostgreSQL-only skip. Frontend tests passed 28 tests and the production build. Offline PostgreSQL migration SQL and SQLite historical-snapshot compatibility passed. Live PostgreSQL application and browser acceptance remain pending.
+
+For acceptance, open the room in host and participant browsers after revelation. Check waiting, start the host ceremony, publish, and confirm that participants gain access after polling. Retry publication and verify that the saved bonuses and scores stay stable.
 
 ### The Grand Finale
 

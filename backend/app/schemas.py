@@ -372,6 +372,7 @@ class Finale(BaseModel):
     note_limit: int
     ballot: Ballot | None = None
     standings: list[Standing] | None = None
+    published: bool = False
 
 
 class CompensationMission(BaseModel):
@@ -390,6 +391,12 @@ AssignmentBlock = Literal["day_closed", "taskUnavailable", "missionRecipientReje
                           "missionAssignmentLimit", "missionAttemptLimit"]
 
 
+class BonusOffer(Input):
+    player_id: MissionId
+    catalog_id: str | None = None
+    custom: Annotated[str, StringConstraints(strip_whitespace=True), Field(min_length=1, max_length=300)] | None = None
+
+
 class MissionLimits(BaseModel):
     assigned: int
     assignments: int
@@ -400,6 +407,9 @@ class MissionLimits(BaseModel):
 
 class Play(BaseModel):
     mission_limits: MissionLimits
+    bonus: list[CompensationMission] = Field(default_factory=list)
+    bonus_reviews: list[AnonymousReview] = Field(default_factory=list)
+    bonus_choices: dict[str, Prompt] = Field(default_factory=dict)
     compensation: list[CompensationMission]
     compensation_reviews: list[AnonymousReview]
     compensation_checkpoint: datetime | None

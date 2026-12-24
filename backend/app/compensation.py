@@ -59,27 +59,33 @@ def pending_reports(room_id):
         reports.c.room_id == room_id, reports.c.kind == "photo", reports.c.action.is_(None))
 
 
-def reviewer_item(room_id, reviewer_id, now):
+def reviewer_item(room_id, reviewer_id, now, table=items):
+    items = table
     return select(items).where(
         items.c.room_id == room_id, items.c.reviewer == reviewer_id, items.c.status == "submitted",
         items.c.review_deadline > now, items.c.jpeg.is_not(None), items.c.id.not_in(pending_reports(room_id)))
 
 
-def resolve(db, room, item, rating, now, *, automatic=False):
+def resolve(db, room, item, rating, now, *, automatic=False, table=items):
+    items = table
     from .scoring import score
     # A status guard complements the room lock and immutable score-event key.
     changed = db.execute(items.update().where(items.c.id == item.id, items.c.status == "submitted")
                          .values(status="auto_rated" if automatic else "rated", rating=rating))
     if changed.rowcount:
-        prefix = "compensation_auto:" if automatic else "compensation_rate:"
+        kind = "bonus" if table.name == "bonus_missions" else "compensation"
+        prefix = kind + ("_auto:" if automatic else "_rate:")
         score(db, room, item.player_id, item.day, prefix + item.id, rating, now)
-        notify(db, room.id, item.player_id, "compensation_rated", item.id, now)
+        notify(db, room.id, item.player_id, kind + "_rated", item.id, now)
 
 
-def settle(db, room, now):
+def settle(db, room, now, table=items):
+    items = table
+    bonus = table.name == "bonus_missions"
     from .scoring import AUTO_RATING, cutoff, utc
     rows = db.execute(select(items.c.id, items.c.day, items.c.player_id,
-                            items.c.status, items.c.review_deadline).where(
+                            items.c.status, items.c.review_deadline,
+                            *([items.c.completion_deadline] if bonus else [])).where(
         items.c.room_id == room.id, items.c.status.in_(["offered", "submitted"]))).all()
     if not rows:
         return
@@ -89,10 +95,10 @@ def settle(db, room, now):
     active = set(db.scalars(select(players.c.id).where(
         players.c.room_id == room.id, players.c.expelled_at.is_(None))))
     for item in rows:
-        deadline = cutoff(room, item.day) if item.status == "offered" else utc(item.review_deadline)
+        deadline = (utc(item.completion_deadline) if bonus else cutoff(room, item.day)) if item.status == "offered" else utc(item.review_deadline)
         if item.player_id not in active or (now >= deadline and item.status == "offered"):
             db.execute(items.update().where(items.c.id == item.id).values(status="expired"))
         elif now >= deadline and item.id not in blocked:
-            resolve(db, room, item, AUTO_RATING, deadline, automatic=True)
+            resolve(db, room, item, AUTO_RATING, deadline, automatic=True, table=table)
         elif now >= final_cutoff:
             db.execute(items.update().where(items.c.id == item.id).values(status="expired"))

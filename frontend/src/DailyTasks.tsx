@@ -27,9 +27,11 @@ export function DailyTasks({play, hasRecipient, go}: {
   const canNote = hasRecipient && !play.sent_note;
   const reviews = play.assigned_reviews?.length ?? 0;
   const compensation = (play.compensation ?? []).filter(m => m.status === "offered").length;
+  const bonus = (play.bonus ?? []).filter(m => m.status === "offered").length;
+  const bonusReviews = play.bonus_reviews?.length ?? 0;
   const compensationReviews = play.compensation_reviews?.length ?? 0;
   const pending = (play.day ? Number(canNote) + Number(canAssign) + completing + evaluating + reviews
-    + compensation + compensationReviews : 0) + Number(voting && !saved);
+    + compensation + compensationReviews + bonus + bonusReviews : 0) + Number(voting && !saved);
 
   const assignStatus = !canAssign ? assignment_block ?? "mission_blocked"
     : minimumMet ? "taskOptionalMission" : "taskRequiredMission";
@@ -45,6 +47,8 @@ export function DailyTasks({play, hasRecipient, go}: {
       detail: i18next.t("taskEvaluationCount", {count: evaluating})},
     ...(compensation + compensationReviews ? [{key: "compensationMissions", view: "compensation", state: "pending",
       detail: i18next.t("compensationTasks", {missions: compensation, reviews: compensationReviews})} as const] : []),
+    ...(bonus + bonusReviews ? [{key: "bonusMission", view: "bonus", state: "pending",
+      detail: i18next.t("compensationTasks", {missions: bonus, reviews: bonusReviews})} as const] : []),
     ...(reviews ? [{key: "secondReviews", view: "secondReviews", state: "pending",
       detail: i18next.t("secondReviewPendingCount", {count: reviews})} as const] : []),
   ] as const;

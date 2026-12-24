@@ -156,6 +156,22 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 - The fullscreen reveal story consumes the saved A1 snapshot. It separates nominations, winners, joke awards and the final leaderboard, with playback controls and a Trophy Room handoff.
 - Verified in 25 frontend tests and the production build, including EN/ES/TR render checks and saved ties, scores and nominations. Interactive browser acceptance remains pending because the managed browser was unavailable. No API or schema change was needed.
 
+## A3 The Trophy Room
+
+- Home opens the permanent results view after reveal. The saved leaderboard, shared podium, personal trophies and award details use the A1 snapshot. The ceremony can be replayed and the existing score audit opens on demand.
+- Verified with 27 frontend tests and the production build, including EN/ES/TR rendering, shared ranks, saved award points and the Home reveal gate. Browser interaction remains a manual check. No API or schema change was needed.
+
+## Host ceremony publication refinement
+
+- New finalizations award +5 per positive trophy and nominate through competition rank 4. Historical snapshots retain their saved scores and nominations.
+- Only the host can start the unpublished ceremony. Participants wait until the host publishes, then gain replay and Trophy Room access. Revision `0016_final_publication` preserves access to previously finalized rooms. Backend result filtering remains deferred.
+- Eleven focused SQLite regressions passed with one PostgreSQL-only skip. Twenty-eight frontend tests, the build, offline PostgreSQL migration SQL and SQLite legacy-publication compatibility passed. Live migration and interactive acceptance remain pending.
+
+## Host bonus missions
+
+- Hosts can assign multiple independent missions using catalog or custom prompts. Shared evidence and rating handlers preserve private access, replacement, moderation, fallback scoring and gallery publication. Bonus missions are excluded from ordinary limits, compensation and award statistics.
+- Revision `0017_bonus_missions` adds a separate table. The focused run passed 23 SQLite tests with two PostgreSQL-only skips. All 28 frontend tests and the production build passed. Live migration and browser acceptance remain pending.
+
 ## Minimal implementation design (proposed)
 
 Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/auth, missions, scoring/settlement, moderation and results. No generic game engine.

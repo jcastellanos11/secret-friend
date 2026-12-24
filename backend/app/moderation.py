@@ -14,7 +14,7 @@ from .clock import utc_now
 from .photos import thumbnail
 from .second_reviews import settle_reviews
 from .tables import compensation_missions as compensation_items
-from .tables import (accounts, assignments, evidence, final_notes, gallery_comments, gallery_reactions,
+from .tables import (bonus_missions, accounts, assignments, evidence, final_notes, gallery_comments, gallery_reactions,
                      meeting_photos, missions, notes, players, reports)
 
 router = APIRouter(prefix="/api")
@@ -49,6 +49,23 @@ def published_compensation(room, day):
         compensation_items.join(players, players.c.id == item.player_id)).where(
         item.room_id == room.id, item.day <= day, players.c.expelled_at.is_(None),
         func.length(item.jpeg) > 0, item.id.not_in(compensation.pending_reports(room.id)))
+
+
+def published_bonus(room, day):
+    b = bonus_missions.c
+    return select(b.id, b.player_id, b.submitted_at, players.c.nickname, players.c.avatar).select_from(
+        bonus_missions.join(players, players.c.id == b.player_id)).where(
+        b.room_id == room.id, b.submitted_at >= scoring.day_start(room, 1),
+        b.submitted_at < scoring.cutoff(room, day), players.c.expelled_at.is_(None),
+        func.length(b.jpeg) > 0, b.id.not_in(compensation.pending_reports(room.id)))
+
+
+def bonus_gallery_id(mid):
+    return sha256(f"bonus-gallery:{mid}".encode()).hexdigest()[:32]
+
+
+def bonus_gallery_target(db, room, day, pid):
+    return next((row for row in db.execute(published_bonus(room, day)) if bonus_gallery_id(row.id) == pid), None)
 
 
 def compensation_gallery_id(item_id):
@@ -92,6 +109,15 @@ def gallery(db, room, now, *, include_versions=False):
             if include_versions:
                 photo["image_version"] = row.image_version
             photos.append(photo)
+        query = published_bonus(room, day)
+        if include_versions:
+            query = query.add_columns(bonus_missions.c.image_version)
+        for row in db.execute(query):
+            number = next(n for n in range(1, day + 1) if scoring.utc(row.submitted_at) < scoring.cutoff(room, n))
+            photo = dict(id=bonus_gallery_id(row.id), day=number, nickname=row.nickname, avatar=row.avatar)
+            if include_versions:
+                photo["image_version"] = row.image_version
+            photos.append(photo)
         photos.sort(key=lambda p: (p["day"], p["id"]))
     for p in db.execute(meetings(room).order_by(meeting_photos.c.id)):
         photos.append(dict(id=p.id, day=None, nickname=p.nickname, avatar=p.avatar))
@@ -122,6 +148,9 @@ def gallery_source(db, room, now, pid, *, variant="id"):
                 return item.id
             query = select(compensation_items.c.id).where(compensation_items.c.id == item.id)
             return gallery_value(db, query, compensation_items, compensation_items.c.id, variant)
+        if item := bonus_gallery_target(db, room, day, pid):
+            query = select(bonus_missions.c.id).where(bonus_missions.c.id == item.id)
+            return gallery_value(db, query, bonus_missions, bonus_missions.c.id, variant)
     query = meetings(room).where(meeting_photos.c.id == pid)
     return gallery_value(db, query, meeting_photos, meeting_photos.c.id, variant)
 
@@ -231,6 +260,7 @@ def review_photo(rid: s.MissionId, identity=Depends(room_session), pool: Engine 
         data = db.scalar(select(func.coalesce(
             select(evidence.c.jpeg).join(missions).where(missions.c.room_id == room.id,
                                                        evidence.c.mission_id == mid).scalar_subquery(),
+            select(bonus_missions.c.jpeg).where(bonus_missions.c.room_id == room.id, bonus_missions.c.id == mid).scalar_subquery(),
             select(compensation_items.c.jpeg).where(compensation_items.c.room_id == room.id,
                                                     compensation_items.c.id == mid).scalar_subquery(),
             select(meeting_photos.c.jpeg).where(meeting_photos.c.room_id == room.id,
@@ -249,6 +279,14 @@ def photo_target(db, room, me, ref, now):
             item = compensation_gallery_target(db, room, day, ref)
             if item:
                 return item.id, item.player_id
+    if not mid:
+        if day and (bonus := bonus_gallery_target(db, room, day, ref)):
+            return bonus.id, bonus.player_id
+        bonus = db.execute(compensation.reviewer_item(room.id, me.id, now, bonus_missions)
+            .where(bonus_missions.c.review_id == ref).with_only_columns(
+                bonus_missions.c.id, bonus_missions.c.player_id)).first()
+        if bonus:
+            return bonus.id, bonus.player_id
     if not mid:
         item = db.execute(compensation.reviewer_item(room.id, me.id, now)
             .where(compensation_items.c.review_id == ref)
@@ -312,6 +350,14 @@ def remove_photo_interactions(db, room_id, photo_id):
 
 
 def remove_photo(db, room, mid, now):
+    bonus = db.execute(select(bonus_missions.c.status).where(
+        bonus_missions.c.room_id == room.id, bonus_missions.c.id == mid)).first()
+    if bonus:
+        db.execute(bonus_missions.update().where(bonus_missions.c.id == mid).values(
+            jpeg=None, thumbnail=None, image_version=None,
+            status="expired" if bonus.status == "submitted" else bonus.status))
+        remove_photo_interactions(db, room.id, bonus_gallery_id(mid))
+        return
     item = db.execute(select(compensation_items.c.status).where(
         compensation_items.c.room_id == room.id, compensation_items.c.id == mid)).first()
     if item:
@@ -344,6 +390,11 @@ def withdraw(body: s.PhotoTarget, identity=Depends(room_session), pool: Engine =
                 meeting_photos.c.room_id == room.id, meeting_photos.c.id == body.id,
                 meeting_photos.c.uploader == me.id)).rowcount:
             remove_photo_interactions(db, room.id, body.id)
+            return
+        if db.scalar(select(bonus_missions.c.id).where(
+            bonus_missions.c.room_id == room.id, bonus_missions.c.id == body.id,
+            bonus_missions.c.player_id == me.id, bonus_missions.c.jpeg.is_not(None))):
+            remove_photo(db, room, body.id, now)
             return
         if db.scalar(select(compensation_items.c.id).where(
                 compensation_items.c.room_id == room.id, compensation_items.c.id == body.id,

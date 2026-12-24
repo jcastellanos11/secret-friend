@@ -22,7 +22,7 @@ All score events are authoritative on the server. Negative totals are allowed (p
 | Correct final guess | +2 × configured days | Confirmed |
 | Identity correctly guessed by recipient | −2 × configured days | Confirmed |
 | Incorrect/unknown/no guess | 0 | Confirmed |
-| Favorite vote, virtual sweet, meeting photo, award | 0 | Confirmed or previously proposed no extra points |
+| Favorite vote, virtual sweet, meeting photo, joke award | 0 | No direct score change |
 
 ## Eligibility and settlement defaults
 
@@ -44,9 +44,11 @@ Player sends 6 notes, assigns 12 valid missions, receives mission ratings totali
 
 Finale notes do not award points, consume ordinary note quotas or count toward note awards. The final identity adjustment uses the last ballot saved before the voting close and is applied at revelation.
 
+Host bonus missions award 1–5 points for a manual evaluation or +3 automatically for valid evidence. Assignment and reviewer actions award no points and create no inactivity penalties. Bonus activity is excluded from ordinary statistics, compensation calculations and A1 award eligibility, including reactions on bonus photos. Bonus points still contribute to the final score.
+
 ## A1 awards
 
-At reveal, freeze awards from valid gameplay by active members, then apply +3 for every positive trophy before computing the leaderboard. Use competition ranks per category (1, 1, 3), retain every rank up to 3 and award all first-place ties. Optional joke trophies award zero points and require teasing to be enabled. Preserve earlier final snapshots as stored.
+At reveal, freeze awards from valid gameplay by active members, then apply +5 for every positive trophy before computing the leaderboard. Use competition ranks per category (1, 1, 3), retain every rank up to 4 and award all first-place ties. Optional joke trophies award zero points and require teasing to be enabled. Preserve earlier final snapshots as stored.
 
 - **Most Committed** ranks by fully fulfilled applicable days after Day 1. Each day requires one ordinary note and one valid ordinary assignment when the outgoing match is available, completion of the actionable ordinary missions received (up to the daily submission limit), and timely evaluation where the existing missed-evaluation rule applies. Group duties by the originating mission day. Treat a safety-cancelled offer or moderated note as excused for duty purposes. Suspended duties and unavailable photos are excused.
 - **The Favorite** ranks by valid favorite ballots received. **The Joker** and **Most Loved** rank by laughter and heart reactions on visible gallery photos, respectively. **The Puker** ranks by vomiting reactions given. Count one saved reaction per active author and photo at reveal, excluding self-reactions and unavailable photos.

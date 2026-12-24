@@ -39,7 +39,7 @@ export function ScoreHistory({roomId, timezone, members, me, revision, close}: {
     days.set(entry.day, entries);
   }
 
-  return <Dialog wide title={t("scoreHistory")} close={close}>
+  return <Dialog wide className="score-audit-dialog" title={t("scoreHistory")} close={close}>
     {host && <label className="score-audit-select">{t("scoreAuditPlayer")}
       <select value={player} onChange={e => {
         setPlayer(e.target.value);

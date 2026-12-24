@@ -57,10 +57,12 @@ def final_view(db, room, me, now):
                 favorite=own.favorite if own.favorite in active else None)
     else:
         # A later expulsion must not re-expose a removed participant or their match.
-        snapshot = db.scalar(select(finals.c.standings).where(finals.c.room_id == room.id))
+        snapshot = db.execute(select(finals.c.standings, finals.c.published_at)
+                              .where(finals.c.room_id == room.id)).one()
+        result.published = snapshot.published_at is not None
         active = scoring.active_ids(db, room)
         result.standings = []
-        for item in snapshot:
+        for item in snapshot.standings:
             if item["player"] not in active:
                 continue
             row = s.Standing(**item)
@@ -70,6 +72,19 @@ def final_view(db, room, me, now):
             row.rank = prior[-1].rank if prior and prior[-1].score == row.score else len(prior) + 1
             prior.append(row)
     return result
+
+
+@router.post("/finale-publish", status_code=204)
+def publish_finale(identity=Depends(room_session), now: datetime = Depends(utc_now),
+                   pool: Engine = Depends(engine)):
+    with pool.begin() as db:
+        room, me = authenticate(db, identity)
+        if me.role != "host":
+            raise HTTPException(403, "forbidden")
+        if now < scoring.reveal_time(room) or not scoring.finalized(db, room):
+            raise HTTPException(409, "ceremonyNotReady")
+        db.execute(finals.update().where(finals.c.room_id == room.id, finals.c.published_at.is_(None))
+                   .values(published_at=now))
 
 
 @router.post("/vote", status_code=204)

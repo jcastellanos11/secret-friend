@@ -7,7 +7,7 @@ from sqlalchemy import String, case, cast, func, select, tuple_, union_all
 from .schemas import AwardNomination, Standing
 from .tables import compensation_missions, evidence, gallery_reactions, meeting_photos, missions, notes, reports, score_events, second_reviews
 
-AWARD_BONUS = 3
+AWARD_BONUS = 5
 
 
 def count_when(condition):
@@ -89,7 +89,7 @@ def nominate(rows, category, values, *, joke=False, lowest=False):
         if value != last:
             rank = position
             last = value
-        if rank > 3:
+        if rank > 4:
             break
         won = rank == 1
         rows[player].award_results.append(AwardNomination(category=category, kind="joke" if joke else "positive",

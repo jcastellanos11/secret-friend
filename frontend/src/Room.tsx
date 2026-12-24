@@ -3,14 +3,15 @@ import { LoadingButton } from "./Spinner";
 import { ChristmasConfetti, Confetti } from "./Confetti";
 import { ScoringGuide } from "./ScoringGuide";
 import { Ceremony } from "./Ceremony";
-import { FinalePanel, VotingPanel } from "./Finale";
+import { VotingPanel } from "./Finale";
+import { TrophyRoom } from "./TrophyRoom";
 import { Safety, type Action } from "./Safety";
 import { Gallery } from "./Gallery";
 import { createGalleryCache } from "./galleryPhotos";
-import { Game, type View } from "./Game";
-import { useEffect, useMemo, useState } from "react";
+import { Game, OfferForm, type View } from "./Game";
+import { useEffect, useMemo, useRef, useState } from "react";
 import i18next from "i18next";
-import { apiUrl, restoreSession, type Dashboard, type Settings } from "./api";
+import { apiUrl, awaitingPublication, restoreSession, type Dashboard, type Settings } from "./api";
 
 const t = (key: string) => i18next.t(key);
 const avatars = ["🦊", "🐼", "🐸", "🐙", "🦉", "🐯", "🐳", "🐝", "🐱", "🐶", "🐰", "🐨", "🦝", "🐧", "🦦", "🦄"];
@@ -147,9 +148,9 @@ const tabs = [
   ["event", "event", "M3 5h18v16H3ZM3 10h18M8 3v4m8-4v4M8 15h2m4 0h2"],
 ] as const;
 
-export function Room({ roomId, roomRefresh, data, action, username, view, go, rotate, logout, back }: {
+export function Room({ roomId, roomRefresh, data, action, username, view, go, rotate, logout, back, notice }: {
   roomId: string; roomRefresh: number; username: string; data: Dashboard; action: Action;
-  view: View; go: (view: View) => void; rotate: () => void; logout: () => void; back: () => void;
+  view: View; go: (view: View) => void; rotate: () => void; logout: () => void; back: () => void; notice?: string;
 }) {
   const { members, state, settings, play } = data;
   const token = restoreSession();
@@ -177,9 +178,28 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
     if (albumExpired) galleryCache.retain([]);
   }, [galleryCache, albumExpired]);
   const self = members.find(p => p.id === data.me)!;
+  const host = self.role === "host";
+  const finale = play?.finale;
+  const unpublished = awaitingPublication(finale);
+  const refreshAction = useRef(action);
+  refreshAction.current = action;
+  const waiting = unpublished && (view === "dashboard" || view === "results" || view === "voting"
+    || (view === "ceremony" && !host));
+  useEffect(() => {
+    if (!waiting || host) return;
+    function refreshPublication() {
+      if (!document.hidden) void refreshAction.current("me", undefined, "publication-refresh");
+    }
+    const timer = window.setInterval(refreshPublication, 8000);
+    document.addEventListener("visibilitychange", refreshPublication);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshPublication);
+    };
+  }, [waiting, host]);
   const lobby = state === "lobby";
   const ready = members.length >= 4 && members.some(p => p.role === "moderator");
-  const active = view === "album" || view === "results" || view === "ceremony" || view === "voting" ? "dashboard" : view === "sent" || view === "finalNotes" ? "notes" : (view === "assigned" || view === "secondReviews" || view === "compensation") ? "missions" : view;
+  const active = view === "album" || view === "results" || view === "ceremony" || view === "voting" ? "dashboard" : view === "sent" || view === "finalNotes" ? "notes" : (view === "assigned" || view === "secondReviews" || view === "compensation" || view === "bonus") ? "missions" : view;
   return <>
     {view === "dashboard" && <ChristmasConfetti timezone={settings.timezone} />}
     {view === "notes" && play && <Confetti />}
@@ -197,7 +217,13 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
       <LoadingButton actionKey="back" className="plain" onClick={back}>← {t("rooms")}</LoadingButton>
       <LoadingButton actionKey="me" className="plain" onClick={() => action("me")}>↻ {t("refresh")}</LoadingButton>
     </div>
-    {view === "profile" ? <>
+    {waiting ? <section className="ceremony-waiting">
+      <span className="ceremony-emblem" aria-hidden="true">🏆</span>
+      <h1>{t("ceremonyTitle")}</h1>
+      <p role="status">{t(host ? "ceremonyHostReady" : "ceremonyWaiting")}</p>
+      {host && <button type="button" className="primary" onClick={() => go("ceremony")}>{t("ceremonyStart")}</button>}
+      {finale?.album_open && <button type="button" className="ceremony-waiting-album" onClick={() => go("album")}>{t("album")}</button>}
+    </section> : view === "profile" ? <>
       <h1>{t("profile")}</h1>
       <div className="match">
         <h2>{self.avatar} {self.nickname}</h2>
@@ -242,10 +268,14 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
       {view === "voting" && play?.finale && (play.finale.standings
         ? <button className="primary" onClick={() => go("ceremony")}>{t("ceremonyTitle")} →</button>
         : <VotingPanel finale={play.finale} data={data} action={action} />)}
-      {view === "results" && play?.finale?.standings &&
-        <FinalePanel finale={play.finale} data={data} roomId={roomId} replay={() => go("ceremony")} />}
-      {view === "ceremony" && play?.finale?.standings &&
-        <Ceremony standings={play.finale.standings} members={members} finish={() => go("results")} />}
+      {view === "results" && play?.finale?.standings && !unpublished &&
+        <TrophyRoom standings={play.finale.standings} data={data} roomId={roomId} revision={roomRefresh}
+          replay={() => go("ceremony")} />}
+      {view === "ceremony" && play?.finale?.standings && (!unpublished || host) &&
+        <Ceremony standings={play.finale.standings} members={members}
+          finish={() => go(unpublished ? "dashboard" : "results")}
+          publish={unpublished && host ? () => action("finale-publish") : undefined}
+          publishError={unpublished ? notice : undefined} />}
       {view === "album" && play && !gallerySessionChanged && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache} roomRefresh={roomRefresh}
         nickname={self.nickname} album timezone={settings.timezone} />}
     </> : view === "gallery" ? <>
@@ -272,6 +302,10 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
             <small>{settings.timezone}</small>
             <LoadingButton actionKey="finale-schedule">{t("save")}</LoadingButton>
           </form>
+        </details>}
+        {host && play && play.day > 0 && <details className="panel">
+          <summary>{t("assignBonus")}</summary>
+          <OfferForm key={roomRefresh} play={play} action={action} members={members} />
         </details>}
         {play && <Safety play={play} roomId={roomId} action={action} />}
         {state === "scheduled" && <p>{t("locked")}</p>}

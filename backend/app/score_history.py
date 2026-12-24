@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api")
 ScoreAction = Literal["note", "assign", "rating", "automatic_rating", "missed_rating",
                       "no_mission", "missed_assignment", "triple", "reverse", "restore",
                       "solver", "discovered", "rating_adjustment", "second_review", "compensation_rate", "compensation_auto",
-                      "day1_game_incident_compensation", "award", "other"]
+                      "day1_game_incident_compensation", "award", "bonus_rate", "bonus_auto", "other"]
 
 
 class ScoreEntry(BaseModel):
@@ -40,7 +40,7 @@ def action_for(event, automatically_rated):
     kind, _, ref = event.partition(":")
     if kind == "rate":
         return "automatic_rating" if ref in automatically_rated else "rating"
-    if kind in {"award", "note", "assign", "missed_rating", "no_mission", "missed_assignment", "triple",
+    if kind in {"bonus_rate", "bonus_auto", "award", "note", "assign", "missed_rating", "no_mission", "missed_assignment", "triple",
                 "reverse", "restore", "solver", "discovered", "rating_adjustment", "second_review", "compensation_rate", "compensation_auto"}:
         return kind
     return "other"

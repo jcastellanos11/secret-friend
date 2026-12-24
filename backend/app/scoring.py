@@ -10,7 +10,7 @@ from .awards import standings
 from . import compensation
 from .notifications import notify, notify_players
 from .second_reviews import settle_reviews
-from .tables import (assignments, compensation_missions, evidence, finals, gallery_comments, gallery_reactions,
+from .tables import (bonus_missions, assignments, compensation_missions, evidence, finals, gallery_comments, gallery_reactions,
                      meeting_photos, missions, players, reports, score_events, settlements, votes)
 
 NOTE = ASSIGN = 1
@@ -148,6 +148,7 @@ def advance(db, room, now):
     """Settle elapsed mission deadlines and local days under the room lock."""
     if not room.drawn_at or now < day_start(room, 1):
         return 0
+    compensation.settle(db, room, now, table=bonus_missions)
     settle_missions(db, room, now)
     settle_reviews(db, room, now)
     last = db.scalar(select(func.max(settlements.c.day)).where(settlements.c.room_id == room.id)) or 0
@@ -174,6 +175,8 @@ def advance(db, room, now):
         db.execute(compensation_missions.update().where(
             compensation_missions.c.room_id == room.id, compensation_missions.c.jpeg.is_not(None)
         ).values(jpeg=None, thumbnail=None, image_version=None))
+        db.execute(bonus_missions.update().where(bonus_missions.c.room_id == room.id,
+            bonus_missions.c.jpeg.is_not(None)).values(jpeg=None, thumbnail=None, image_version=None))
     return 0
 
 

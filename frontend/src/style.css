@@ -717,3 +717,125 @@ main > .loading-slow {
     }
   }
 }
+
+.trophy-room {
+  --trophy-surface: #fffdf6;
+  --trophy-ink: #193f39;
+  --trophy-muted: #4b6560;
+  --trophy-line: #d6e6de;
+  --trophy-hero: linear-gradient(135deg, #fff8e8, #f5e5bd 58%, #e9f4e9);
+  display: grid;
+  gap: 1rem;
+  color: var(--trophy-ink);
+}
+.trophy-heading, .trophy-section {
+  display: grid;
+  gap: .75rem;
+  min-width: 0;
+  border: 1px solid var(--trophy-line);
+  border-radius: 1.2rem;
+  background: var(--trophy-surface);
+  padding: clamp(.8rem, 2.5vw, 1.35rem);
+}
+.trophy-heading {
+  background: var(--trophy-hero);
+  justify-items: center;
+  text-align: center;
+}
+.trophy-emblem { font-size: clamp(2.5rem, 6vw, 4rem); line-height: 1; }
+.trophy-room :is(p, small) { color: var(--trophy-muted); }
+.trophy-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.trophy-podium {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  align-items: end;
+  gap: .65rem;
+}
+.trophy-podium > li {
+  display: grid;
+  align-content: start;
+  gap: .6rem;
+  min-width: 0;
+  min-height: 6.5rem;
+  padding: .65rem;
+  border: 1px solid var(--trophy-line);
+  border-radius: .9rem;
+  background: var(--trophy-surface);
+}
+.trophy-podium > li[data-place="1"] { min-height: 8rem; background: var(--trophy-hero); }
+.trophy-place { font-size: 1.35rem; }
+.trophy-podium li li { display: block; padding: .35rem 0; border: 0; }
+.trophy-podium li li + li { border-top: 1px solid var(--trophy-line); }
+.trophy-award-showcase { border-top: .3rem solid var(--award-border); }
+.trophy-room .awards-grid { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
+.trophy-room .award-tile { min-width: 0; text-align: start; }
+.trophy-room .award-tile small { color: inherit; }
+.trophy-leaderboard { display: grid; gap: .25rem; }
+.trophy-leaderboard li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .45rem;
+  border-color: var(--trophy-line);
+}
+.trophy-leaderboard button { padding: .35rem .05rem; font-size: .8rem; }
+.trophy-award-details { display: grid; gap: .85rem; }
+.trophy-award-details h3 { font-weight: 750; }
+.trophy-award-list li { display: grid; gap: .15rem; }
+.trophy-award-details li { border-color: var(--award-border); }
+.trophy-award-details small { color: inherit; }
+.trophy-nominee-list li { gap: .35rem; }
+@media (prefers-color-scheme: dark) {
+  .trophy-room, .trophy-detail {
+    --trophy-surface: #222f2e;
+    --trophy-ink: #f7eddb;
+    --trophy-muted: #c0d1c7;
+    --trophy-line: #52635d;
+    --trophy-hero: linear-gradient(135deg, #273630, #4d3c2b);
+  }
+  .trophy-detail, .trophy-detail dl { color: var(--trophy-ink); background: var(--trophy-surface); border-color: var(--trophy-line); }
+  .trophy-room .award-gold, .award-dialog.award-gold {
+    --award-bg: #41341c;
+    --award-text: #ffebb4;
+    --award-border: #9d7b40;
+  }
+  .trophy-room .award-blue, .award-dialog.award-blue {
+    --award-bg: #223951;
+    --award-text: #dbeaff;
+    --award-border: #678fb7;
+  }
+  .trophy-room .plain { color: inherit; }
+}
+
+.trophy-actions > button:not(.primary) { color: #193f39; background: #e7f2ec; border: 1px solid #779b8c; }
+.trophy-actions > .primary { color: #fff; background: #165c50; }
+.trophy-detail > form button { color: #193f39; background: #e7f2ec; }
+.ceremony-publish-error { flex-basis: 100%; color: #ffe4dd; }
+.ceremony-waiting {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: clamp(1.5rem, 7vw, 3rem) 1rem;
+  border: 1px solid #d8c4a1;
+  border-radius: 1.5rem;
+  text-align: center;
+  color: #193f39;
+  background: radial-gradient(ellipse at top, #ffeac2, transparent 75%), #fff9ee;
+}
+.ceremony-waiting .ceremony-emblem { background: #f7e1a9; border-color: #b48b43; }
+.ceremony-waiting p { color: #405b54; max-width: 28rem; }
+.ceremony-waiting-album { color: #193f39; background: #e7f2ec; }
+@media (prefers-color-scheme: dark) {
+  .trophy-actions > button:not(.primary), .trophy-detail > form button {
+    color: #f7eddb; background: #334a43; border-color: #8caa9b;
+  }
+  .ceremony-waiting { color: #fff3d9; background: radial-gradient(ellipse at top, #51402b, transparent 75%), #222f2e; border-color: #9d7b40; }
+  .ceremony-waiting p { color: #d5dfd7; }
+  .ceremony-waiting-album { color: #f7eddb; background: #334a43; }
+}
+.score-audit-dialog button { color: #193f39; background: #e7f2ec; }
+@media (prefers-color-scheme: dark) {
+  .score-audit-dialog { color: #f7eddb; background: #222f2e; }
+  .score-audit-dialog :is(dl, button, select) { color: #f7eddb; background: #334a43; }
+  .score-audit-dialog small { color: #d5dfd7; }
+}

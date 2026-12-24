@@ -132,7 +132,7 @@ def test_evidence_and_mixed_limit(client, pair):
     at(6, 17)
     winner = next(row for row in play(client, giver)["finale"]["standings"] if row["player"] == giver_id)
     generous, = [item for item in winner["award_results"] if item["category"] == "generous"]
-    assert generous["winner"] and generous["metric"] == 5 and generous["points"] == 3
+    assert generous["winner"] and generous["metric"] == 5 and generous["points"] == 5
 
 
 def test_parallel_assignments_release_declined_slots_and_keep_quota(client, pair):
@@ -788,7 +788,7 @@ def test_private_editable_ballot_and_exact_reveal(client, pair, pool):
     assert result["ballot"] is None and not result["voting"]
     rows = result["standings"]
     assert [p["rank"] for p in rows] == [1, 2, 3, 4]
-    assert [p["score"] for p in rows] == [20, 13, 10, 0]
+    assert [p["score"] for p in rows] == [20, 15, 10, 0]
     by_id = {p["player"]: p for p in rows}
     assert by_id[g]["recipient"] == r and by_id[r]["score"] == 20
     assert by_id[h]["awards"] == ["favorite"]
@@ -863,7 +863,7 @@ def test_meeting_album_windows_permissions_and_retention(client, pair, pool):
     view = play(client, receiver)
     own = next(row for row in view["finale"]["standings"] if row["player"] == me(client, receiver)["me"])
     assert own["awards"] == ["brave"]
-    assert view["score"] == before + 3 and not view["finale"]["can_upload"]
+    assert view["score"] == before + 5 and not view["finale"]["can_upload"]
     expiry = datetime(2030, 2, 5, 17, tzinfo=timezone.utc)
     run(pool, expiry)
     app.dependency_overrides[utc_now] = lambda: expiry
@@ -905,7 +905,7 @@ def test_award_statistics_from_play_and_shared_favorite(client, pair, pool):
     assert "favorite" in by_id[h]["awards"]
     for candidate in (r, h):
         nomination, = [item for item in by_id[candidate]["award_results"] if item["category"] == "favorite"]
-        assert nomination == dict(category="favorite", kind="positive", rank=1, metric=1, winner=True, points=3)
+        assert nomination == dict(category="favorite", kind="positive", rank=1, metric=1, winner=True, points=5)
     assert all(nomination["points"] == 0 for row in rows for nomination in row["award_results"]
                if nomination["kind"] == "joke")
 
@@ -1923,7 +1923,7 @@ def test_award_competition_ranks_include_first_and_third_place_ties():
     rows = {p: Standing(player=p, recipient=None, rank=0, score=0) for p in metrics}
     nominate(rows, "favorite", metrics)
     assert [(p, n.rank, n.points) for p, row in rows.items() for n in row.award_results] == [
-        ("a", 1, 3), ("b", 1, 3), ("c", 3, 0), ("d", 3, 0)]
+        ("a", 1, 5), ("b", 1, 5), ("c", 3, 0), ("d", 3, 0)]
     nominate(rows, "cruel", metrics, lowest=True, joke=True)
     assert rows["e"].awards == ["cruel"]
     assert all(n.points == 0 for row in rows.values() for n in row.award_results if n.kind == "joke")
@@ -1997,7 +1997,7 @@ def test_award_reactions_freeze_before_late_write_and_bonus_snapshot_is_atomic(c
             ("joker", "loved")} == {"joker": 1, "loved": 1}
     history = client.get("/api/score-history", headers=headers(receiver)).json()
     bonuses = [entry for entry in history["entries"] if entry["action"] == "award"]
-    assert len(bonuses) == len({entry["award"] for entry in bonuses}) and all(entry["amount"] == 3 for entry in bonuses)
+    assert len(bonuses) == len({entry["award"] for entry in bonuses}) and all(entry["amount"] == 5 for entry in bonuses)
     assert {entry["award"] for entry in bonuses} == set(rows[r]["awards"])
     assert history["score"] == rows[r]["score"]
     run(pool, reveal)
@@ -2045,7 +2045,7 @@ def test_concurrent_award_finalization_applies_each_bonus_once(client, pair, poo
     with pool.connect() as db:
         assert db.scalar(select(func.count()).select_from(finals)) == 1
         assert db.execute(select(score_events.c.player_id, score_events.c.amount).where(
-            score_events.c.event == "award:favorite")).all() == [(r, 3)]
+            score_events.c.event == "award:favorite")).all() == [(r, 5)]
 
 
 def test_abandoned_counts_shortfalls_with_safety_and_finale_exclusions(client):
@@ -2070,4 +2070,137 @@ def test_abandoned_counts_shortfalls_with_safety_and_finale_exclusions(client):
     at(6, 17)
     row = next(row for row in play(client, recipient)["finale"]["standings"] if row["player"] == recipient_id)
     result, = [item for item in row["award_results"] if item["category"] == "abandoned"]
-    assert result["rank"] == 1 and result["metric"] == 18 and result["points"] == 3
+    assert result["rank"] == 1 and result["metric"] == 18 and result["points"] == 5
+
+
+def test_host_publication_is_authorized_shared_and_idempotent(client, pair, pool):
+    from app.tables import finals
+    giver, receiver, host = pair
+    at(6, 15)
+    assert post(client, host, "finale-publish").status_code == 409
+    assert post(client, giver, "finale-publish").status_code == 403
+    at(6, 17)
+    before = play(client, host)["finale"]
+    assert before["standings"] and before["published"] is False
+    snapshot = before["standings"]
+    with pool.connect() as db:
+        events = db.execute(select(score_events)).all()
+    assert post(client, receiver, "finale-publish").status_code == 403
+    assert post(client, host, "finale-publish").status_code == 204
+    with pool.connect() as db:
+        first = db.scalar(select(finals.c.published_at))
+    at(6, 18)
+    assert post(client, host, "finale-publish").status_code == 204
+    for participant in pair:
+        result = play(client, participant)["finale"]
+        assert result["published"] is True and result["standings"] == snapshot
+    with pool.connect() as db:
+        assert db.scalar(select(finals.c.published_at)) == first
+        assert db.execute(select(score_events)).all() == events
+
+
+def test_top_four_award_nomination_boundary_includes_ties():
+    from app.awards import nominate
+    from app.schemas import Standing
+    values = {"a": 9, "b": 8, "c": 7, "d": 6, "e": 6, "f": 1}
+    rows = {p: Standing(player=p, recipient=None, rank=0, score=0) for p in values}
+    nominate(rows, "favorite", values)
+    assert [n.rank for row in rows.values() for n in row.award_results] == [1, 2, 3, 4, 4]
+    assert [n.points for row in rows.values() for n in row.award_results] == [5, 0, 0, 0, 0]
+
+
+def test_host_bonus_missions_are_independent_private_and_scored_once(client, pair, pool):
+    from app.tables import bonus_missions
+    from app.moderation import bonus_gallery_id
+
+    giver, recipient, host = pair
+    rid = me(client, recipient)["me"]
+    assert post(client, giver, "bonus-missions", player_id=rid, custom="Extra").status_code == 403
+    assert post(client, host, "bonus-missions", player_id="f" * 32, custom="Extra").status_code == 404
+    for _ in range(3):
+        offer(client, giver)
+    before = play(client, host)["score"]
+    at(2, 20)
+    for _ in range(4):
+        assert post(client, host, "bonus-missions", player_id=rid, custom="Find a leaf").status_code == 204
+    received = play(client, recipient)
+    assert len(received["bonus"]) == 4
+    assert received["mission_limits"]["completions_left"] == 3
+    assert play(client, giver)["mission_limits"]["assigned"] == 3
+    assert play(client, host)["score"] == before
+    mid = received["bonus"][0]["id"]
+    path = "/api/bonus-evidence/" + mid
+    assert client.post(path, headers=headers(giver), content=jpeg()).status_code == 404
+    at(2, 21)
+    assert client.post(path, headers=headers(recipient), content=jpeg()).status_code == 204
+    assert play(client, giver)["next_attempt"] == 1
+    review, = play(client, host)["bonus_reviews"]
+    assert client.get("/api/bonus-evidence/" + review["id"], headers=headers(host)).status_code == 200
+    assert client.get(path, headers=headers(giver)).status_code == 404
+    assert post(client, giver, "bonus-evaluate", id=review["id"], rating=5).status_code == 404
+    previous_score = play(client, recipient)["score"]
+    assert post(client, host, "bonus-evaluate", id=review["id"], rating=5).status_code == 204
+    assert play(client, recipient)["score"] == previous_score + 5
+    assert post(client, host, "bonus-evaluate", id=review["id"], rating=1).status_code == 404
+    assert mid not in {m["id"] for m in play(client, recipient)["received"]}
+    at(3, 21)
+    photos = client.get("/api/gallery/feed", headers=headers(giver)).json()
+    assert any(photo["id"] == bonus_gallery_id(mid) and photo["day"] == 2 for photo in photos)
+    run(pool, at(6, 17))
+    row = next(row for row in play(client, recipient)["finale"]["standings"] if row["player"] == rid)
+    assert row["completed"] == 0 and "brave" not in row["awards"]
+    audit = client.get("/api/score-history", headers=headers(recipient)).json()
+    assert [(entry["action"], entry["amount"]) for entry in audit["entries"] if entry["action"].startswith("bonus")] == [("bonus_rate", 5)]
+    with pool.connect() as db:
+        assert db.scalar(select(func.count()).select_from(bonus_missions)) == 4
+
+
+def test_bonus_fallback_reporting_and_owner_deletion(client, pair, pool):
+    giver, recipient, host = pair
+    rid = me(client, recipient)["me"]
+    assert post(client, host, "bonus-missions", player_id=rid, custom="Extra").status_code == 204
+    mission, = play(client, recipient)["bonus"]
+    path = "/api/bonus-evidence/" + mission["id"]
+    assert client.post(path, headers=headers(recipient), content=jpeg()).status_code == 204
+    review, = play(client, host)["bonus_reviews"]
+    assert post(client, host, "reports", kind="photo", ref=review["id"]).status_code == 204
+    assert client.get(path, headers=headers(recipient)).status_code == 404
+    assert post(client, recipient, "withdraw", id=mission["id"]).status_code == 204
+    run(pool, at(3))
+    audit = client.get("/api/score-history", headers=headers(recipient)).json()
+    assert not any(e["action"].startswith("bonus") for e in audit["entries"])
+    assert post(client, host, "bonus-missions", player_id=rid, catalog_id=next(iter(play(client, host)["bonus_choices"]))).status_code == 204
+    mission = play(client, recipient)["bonus"][-1]
+    assert client.post("/api/bonus-evidence/" + mission["id"], headers=headers(recipient), content=jpeg()).status_code == 204
+    run(pool, at(3, 12))
+    run(pool, at(3, 12))
+    audit = client.get("/api/score-history", headers=headers(recipient)).json()
+    assert [e["amount"] for e in audit["entries"] if e["action"] == "bonus_auto"] == [3]
+
+
+def test_bonus_self_assignment_final_cutoff_and_retention(client, pair, pool):
+    from datetime import timedelta
+    from app.tables import bonus_missions
+    from app.moderation import bonus_gallery_id
+
+    _, _, host = pair
+    hid = me(client, host)["me"]
+    at(6, 14)
+    assert post(client, host, "bonus-missions", player_id=hid, custom="Host bonus").status_code == 204
+    mission, = play(client, host)["bonus"]
+    assert mission["deadline"] == "2030-01-06T15:00:00Z"
+    assert client.post("/api/bonus-evidence/" + mission["id"], headers=headers(host), content=jpeg()).status_code == 204
+    review, = play(client, host)["bonus_reviews"]
+    assert review["deadline"] == "2030-01-06T15:00:00Z"
+    boundary = at(6, 15)
+    run(pool, boundary)
+    assert post(client, host, "bonus-missions", player_id=hid, custom="After cutoff").status_code == 409
+    assert play(client, host)["bonus"][0]["rating"] == 3
+    photo = bonus_gallery_id(mission["id"])
+    assert client.get("/api/gallery/" + photo, headers=headers(host)).status_code == 200
+    expiry = at(6, 17) + timedelta(days=30)
+    run(pool, expiry)
+    app.dependency_overrides[utc_now] = lambda: expiry
+    assert client.get("/api/gallery/" + photo, headers=headers(host)).status_code == 404
+    with pool.connect() as db:
+        assert db.execute(select(bonus_missions.c.jpeg, bonus_missions.c.thumbnail)).one() == (None, None)

@@ -20,6 +20,7 @@ from .settle import run as settle_rooms
 from .rooms import router
 from .game import router as game_router
 from .finale import router as finale_router
+from .bonus import router as bonus_router
 from .moderation import router as moderation_router
 from .notifications import router as notification_router
 from .score_history import router as score_history_router
@@ -61,6 +62,7 @@ app.include_router(notification_router)
 app.include_router(score_history_router)
 app.include_router(second_review_router)
 app.include_router(compensation_router)
+app.include_router(bonus_router)
 attempts = Counter()
 window = 0
 

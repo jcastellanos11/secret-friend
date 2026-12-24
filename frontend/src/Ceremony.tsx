@@ -1,10 +1,11 @@
-import {useEffect, useMemo, useRef, useState} from "react";
+import {useContext, useEffect, useMemo, useRef, useState} from "react";
 import i18next from "i18next";
 import type {Dashboard, Standing} from "./api";
 import {awards, awardTitleKey} from "./awardPresentation";
 import {ceremonyStory, type CeremonyScene} from "./ceremonyStory";
 import {Confetti} from "./Confetti";
 import {Dialog} from "./Dialog";
+import {LoadingButton, PendingAction} from "./Spinner";
 
 const t = (key: string) => i18next.t(key);
 
@@ -57,9 +58,11 @@ export function CeremonySlide({scene, standings, members}: {
   </>;
 }
 
-export function Ceremony({standings, members, finish}: {
+export function Ceremony({standings, members, finish, publish, publishError}: {
   standings: Standing[]; members: Dashboard["members"]; finish: () => void;
+  publish?: () => void | Promise<void>; publishError?: string;
 }) {
+  const publishing = useContext(PendingAction) === "finale-publish";
   const story = useMemo(() => ceremonyStory(standings), [standings]);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -99,18 +102,22 @@ export function Ceremony({standings, members, finish}: {
   }, []);
 
   function next() {
-    if (step === last) finish();
+    if (publishing) return;
+    if (step === last) {
+      if (publish) void publish();
+      else finish();
+    }
     else setIndex(step + 1);
   }
   function previous() {
-    if (step > 0) setIndex(step - 1);
+    if (!publishing && step > 0) setIndex(step - 1);
   }
 
-  return <Dialog title={t("ceremonyTitle")} close={finish} className="ceremony" focusOnOpen={nextButton}>
+  return <Dialog title={t("ceremonyTitle")} close={finish} className="ceremony" focusOnOpen={nextButton} busy={publishing}>
     <section className="ceremony-frame" data-award={"category" in scene ? scene.category : undefined}
       data-chapter={"chapter" in scene ? scene.chapter : scene.kind}
       onKeyDown={event => {
-        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (publishing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         if (event.key === "ArrowLeft") {
           event.preventDefault();
           previous();
@@ -139,21 +146,28 @@ export function Ceremony({standings, members, finish}: {
       </div>
       {(scene.kind === "winners" || scene.kind === "leaderboard") && <Confetti key={sceneKey} />}
       <div className="ceremony-controls">
+        {publish && publishError && <p className="ceremony-publish-error" role="alert">{t(publishError)}</p>}
         <div className="ceremony-playback">
-          <button type="button" className="ceremony-button" disabled={step === last}
+          <button type="button" className="ceremony-button" disabled={publishing || step === last}
             onClick={() => setPlaying(value => !value)}>{t(playing && step < last ? "ceremonyPause" : "ceremonyAuto")}</button>
-          <button type="button" className="ceremony-button" onClick={() => {
+          <button type="button" className="ceremony-button" disabled={publishing} onClick={() => {
             setIndex(0);
             setPlaying(false);
             setReplay(value => value + 1);
           }}>{t("ceremonyReplay")}</button>
-          {step < last && <button type="button" className="ceremony-button" onClick={finish}>{t("ceremonySkip")}</button>}
+          {step < last && <button type="button" className="ceremony-button" disabled={publishing} onClick={() => {
+            if (publish) {
+              setPlaying(false);
+              setIndex(last);
+            } else finish();
+          }}>{t("ceremonySkip")}</button>}
         </div>
         <div className="ceremony-navigation">
-          <button type="button" className="ceremony-button" disabled={step === 0} onClick={previous}>← {t("ceremonyPrevious")}</button>
-          <button type="button" ref={nextButton} className="ceremony-button ceremony-next" onClick={next}>
-            {t(step === last ? "trophyRoom" : "ceremonyNext")} →
-          </button>
+          <button type="button" className="ceremony-button" disabled={publishing || step === 0} onClick={previous}>← {t("ceremonyPrevious")}</button>
+          <LoadingButton type="button" ref={nextButton} actionKey="finale-publish"
+            className="ceremony-button ceremony-next" onClick={next}>
+            {t(step === last ? publish ? "ceremonyPublish" : "trophyRoom" : "ceremonyNext")} →
+          </LoadingButton>
         </div>
       </div>
     </section>

@@ -204,6 +204,7 @@ finals = sa.Table(
     sa.Column("room_id", sa.ForeignKey("rooms.id"), primary_key=True),
     sa.Column("standings", sa.JSON, nullable=False),
     sa.Column("settled_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("published_at", sa.DateTime(timezone=True)),
 )
 
 meeting_photos = sa.Table(
@@ -312,4 +313,32 @@ gallery_comments = sa.Table(
     sa.ForeignKeyConstraint(["room_id", "author_id"], ["players.room_id", "players.id"]),
     sa.CheckConstraint("length(body) BETWEEN 1 AND 300"),
     sa.Index("gallery_comments_photo", "room_id", "photo_id", "created_at"),
+)
+
+
+bonus_missions = sa.Table(
+    "bonus_missions", metadata,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("room_id", sa.String(32), nullable=False),
+    sa.Column("player_id", sa.String(32), nullable=False),
+    sa.Column("day", sa.Integer, nullable=False),
+    sa.Column("prompt", sa.JSON, nullable=False),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("submitted_at", sa.DateTime(timezone=True)),
+    sa.Column("completion_deadline", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("jpeg", sa.LargeBinary),
+    sa.Column("thumbnail", sa.LargeBinary),
+    sa.Column("image_version", sa.String(32)),
+    sa.Column("review_id", sa.String(32), unique=True),
+    sa.Column("reviewer", sa.String(32), nullable=False),
+    sa.Column("review_deadline", sa.DateTime(timezone=True)),
+    sa.Column("rating", sa.Integer),
+    sa.ForeignKeyConstraint(["room_id", "player_id"], ["players.room_id", "players.id"]),
+    sa.ForeignKeyConstraint(["room_id", "reviewer"], ["players.room_id", "players.id"]),
+    sa.CheckConstraint("day BETWEEN 1 AND 14"),
+    sa.CheckConstraint("status IN ('offered','submitted','rated','auto_rated','expired')"),
+    sa.CheckConstraint("rating BETWEEN 1 AND 5"),
+    sa.CheckConstraint("(rating IS NOT NULL) = (status IN ('rated','auto_rated'))"),
+    sa.Index("bonus_room_status", "room_id", "status"),
 )

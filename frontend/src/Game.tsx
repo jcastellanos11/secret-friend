@@ -4,7 +4,7 @@ import { ScoreHistory } from "./ScoreHistory";
 import { DailyTasks } from "./DailyTasks";
 import { useEffect, useId, useState } from "react";
 import i18next from "i18next";
-import { request, restoreSession, type Dashboard, type FinalNote, type Mission, type Play, type SecondReviewResult } from "./api";
+import { awaitingPublication, request, restoreSession, type Dashboard, type FinalNote, type Mission, type Play, type SecondReviewResult } from "./api";
 import { SurpriseJar } from "./SurpriseJar";
 import { gifts, giftGroups } from "./gifts";
 import { Photo, Report, type Action } from "./Safety";
@@ -78,32 +78,38 @@ function FinalSentNotes({roomId, revision, empty}: {roomId: string; revision: nu
   </>;
 }
 
-function OfferForm({ play, action }: {play: Play; action: Action}) {
-  const [choice, setChoice] = useState(play.suggestion ?? Object.keys(play.choices)[0]);
+export function OfferForm({ play, action, members }: {play: Play; action: Action; members?: Dashboard["members"]}) {
+  const choices = members ? play.bonus_choices : play.choices;
+  const [choice, setChoice] = useState(play.suggestion && !members ? play.suggestion : Object.keys(choices)[0]);
   const [custom, setCustom] = useState(false);
   return <form className="panel" onSubmit={e => {
     e.preventDefault();
     const payload = custom ? {custom: new FormData(e.currentTarget).get("custom")} : {catalog_id: choice};
-    action("missions", {day: play.day, attempt: play.next_attempt, ...payload});
+    if (members) action("bonus-missions", {...payload, player_id: new FormData(e.currentTarget).get("player_id")});
+    else action("missions", {day: play.day, attempt: play.next_attempt, ...payload});
   }}>
-    <h2>{t("newMission")}</h2>
+    <h2>{t(members ? "assignBonus" : "newMission")}</h2>
+    {members && <label>{t("finalNoteRecipient")}<select name="player_id" required defaultValue="">
+      <option value="" disabled>{t("finalNoteChoose")}</option>
+      {members.map(member => <option key={member.id} value={member.id}>{member.avatar} {member.nickname}</option>)}
+    </select></label>}
     <div className="flex flex-wrap gap-2">
       <button type="button" aria-pressed={!custom} onClick={() => setCustom(false)}>{t("choose")}</button>
       <button type="button" onClick={() => {
         setCustom(false);
-        const ids = Object.keys(play.choices).filter(id => id !== choice);
+        const ids = Object.keys(choices).filter(id => id !== choice);
         setChoice(ids[Math.floor(Math.random() * ids.length)] ?? play.suggestion!);
       }}>{t("random")}</button>
       <button type="button" aria-pressed={custom} onClick={() => setCustom(true)}>{t("custom")}</button>
     </div>
     {custom ? <textarea name="custom" required maxLength={300} aria-label={t("custom")} /> : <>
       <select value={choice} aria-label={t("choose")} onChange={e => setChoice(e.target.value)}>
-        {Object.entries(play.choices).map(([id, prompt]) =>
+        {Object.entries(choices).map(([id, prompt]) =>
           <option value={id} key={id}>{text(prompt)}</option>)}
       </select>
-      <p>{text(play.choices[choice])}</p>
+      <p>{text(choices[choice])}</p>
     </>}
-    <LoadingButton actionKey="missions" className="primary">{t("sendMission")}</LoadingButton>
+    <LoadingButton actionKey={members ? "bonus-missions" : "missions"} className="primary">{t("sendMission")}</LoadingButton>
   </form>;
 }
 
@@ -137,13 +143,15 @@ function ReplaceEvidence({path, action}: {path: string; action: Action}) {
   </details>;
 }
 
-function CompensationMissions({play, roomId, action}: {play: Play; roomId: string; action: Action}) {
-  const missions = play.compensation ?? [];
-  const reviewing = play.compensation_reviews ?? [];
-  const today = missions.filter(mission => mission.day === play.day);
-  const past = missions.filter(mission => mission.day !== play.day);
+function CompensationMissions({play, roomId, action, bonus = false}: {play: Play; roomId: string; action: Action; bonus?: boolean}) {
+  const missions = (bonus ? play.bonus : play.compensation) ?? [];
+  const reviewing = (bonus ? play.bonus_reviews : play.compensation_reviews) ?? [];
+  const source = bonus ? "bonus-evidence" : "compensation-evidence";
+  const evaluate = bonus ? "bonus-evaluate" : "compensation-evaluate";
+  const today = missions.filter(mission => mission.day === play.day || (bonus && Boolean(mission.deadline)));
+  const past = missions.filter(mission => mission.day !== play.day && !(bonus && mission.deadline));
   const cards = (items: typeof missions) => items.map(mission => <article key={mission.id} className="panel">
-    <small>{t("day")} {mission.day} · {t("compensation_" + mission.status)}
+    <small>{bonus && t("bonusMission") + " · "}{t("day")} {mission.day} · {t("compensation_" + mission.status)}
       {mission.rating !== null && " · ★ " + mission.rating + "/5"}</small>
     <strong className="whitespace-pre-wrap">{text(mission.prompt)}</strong>
     {mission.deadline && <MissionDeadline deadline={mission.deadline}
@@ -151,31 +159,31 @@ function CompensationMissions({play, roomId, action}: {play: Play; roomId: strin
     {mission.status === "offered" && <form onSubmit={e => {
       e.preventDefault();
       const file = new FormData(e.currentTarget).get("photo");
-      if (file instanceof File) action("compensation-evidence/" + mission.id, file);
+      if (file instanceof File) action(source + "/" + mission.id, file);
     }}>
       <small>{t("compensationPrivacy")}</small>
       <input type="file" name="photo" aria-label={t("photo")} accept="image/jpeg,image/png,image/webp" required />
-      <LoadingButton actionKey={"compensation-evidence/" + mission.id} className="primary">{t("upload")}</LoadingButton>
+      <LoadingButton actionKey={source + "/" + mission.id} className="primary">{t("upload")}</LoadingButton>
     </form>}
     {mission.has_photo && <>
-      <Photo source="compensation-evidence" id={mission.id} roomId={roomId} auto={false} enlarge key={mission.photo_revision} />
+      <Photo source={source} id={mission.id} roomId={roomId} auto={false} enlarge key={mission.photo_revision} />
       {mission.replace_until && <ReplaceEvidence key={"replace:" + mission.photo_revision}
-        path={"compensation-evidence/" + mission.id + "/replace"} action={action} />}
+        path={source + "/" + mission.id + "/replace"} action={action} />}
       <ConfirmButton label={t("withdraw")} consequence={t("confirmEvidenceDelete")} tone="danger"
         execute={() => action("withdraw", {id: mission.id}, "withdraw:" + mission.id)} />
     </>}
   </article>);
 
-  return <section className="panel compensation-section">
-    <h2>{t("compensationMissions")}</h2>
-    <small>{t("compensationTiming")}</small>
+  return <section className={bonus ? "panel second-review-section" : "panel compensation-section"}>
+    <h2>{t(bonus ? "bonusMission" : "compensationMissions")}</h2>
+    <small>{t(bonus ? "bonusHelp" : "compensationTiming")}</small>
     {!!reviewing.length && <section className="grid gap-2">
       <h3>{t("compensationReviewHeading")}</h3>
       {reviewing.map(review => <article key={review.id} className="panel">
-        <small>{t("compensationReviewSystem")}</small>
+        <small>{t(bonus ? "bonusHostEvaluation" : "compensationReviewSystem")}</small>
         <MissionDeadline deadline={review.deadline} label="evaluationTime" />
         <p className="whitespace-pre-wrap">{text(review.prompt)}</p>
-        <Photo source="compensation-evidence" id={review.id} roomId={roomId} auto enlarge />
+        <Photo source={source} id={review.id} roomId={roomId} auto enlarge />
         <Report kind="photo" target={review.id} action={action} />
         <fieldset>
           <legend>{t("secondReviewSubmit")}</legend>
@@ -183,7 +191,7 @@ function CompensationMissions({play, roomId, action}: {play: Play; roomId: strin
             const key = `compensation-evaluate:${review.id}:${rating}`;
             return <LoadingButton className="px-1" key={rating} actionKey={key} onClick={() => {
               if (confirm("★ " + rating + "/5 · " + t("rateConfirm"))) {
-                action("compensation-evaluate", {id: review.id, rating}, key);
+                action(evaluate, {id: review.id, rating}, key);
               }
             }}>{rating} ★</LoadingButton>;
           })}</div>
@@ -265,7 +273,7 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review, limit
   </article>;
 }
 
-export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "secondReviews" | "compensation" | "event" | "gallery" | "album" | "results" | "ceremony" | "voting" | "finalNotes" | "profile";
+export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "secondReviews" | "compensation" | "bonus" | "event" | "gallery" | "album" | "results" | "ceremony" | "voting" | "finalNotes" | "profile";
 
 function PrivacyToggle({revealed, detailsId, label, toggle}: {
   revealed: boolean; detailsId: string; label: string; toggle: () => void;
@@ -341,7 +349,8 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
 
   const {day} = play;
   const rate = play.sent.some(mission => mission.status === "submitted" && !play.hidden_photos.includes(mission.id));
-  const match = recipient
+  const waiting = awaitingPublication(play.finale);
+  const match = waiting ? null : recipient
     ? <PrivateRecipient key={`${roomId}:${roomRefresh}:${view}`} recipient={recipient} compact={view === "dashboard"} />
     : <p>{t("suspended")}</p>;
 
@@ -362,6 +371,9 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
       {showHistory && <ScoreHistory roomId={roomId} timezone={settings.timezone}
         members={data.members} me={data.me} revision={roomRefresh} close={() => setShowHistory(false)} />}
       <DailyTasks play={play} hasRecipient={Boolean(recipient)} go={go} />
+      {play.finale?.standings && !waiting && <button className="primary" onClick={() => go("results")}>
+        <span aria-hidden="true">🏆</span> {t("trophyRoom")} →
+      </button>}
       <button type="button" className="gallery-shortcut" onClick={() => go("gallery")}>
         <span className="gallery-shortcut-copy">
           <strong>{t("galleryMoments")}</strong>
@@ -391,9 +403,7 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
         </div>
       </section>
       {play.finale && <div className="grid gap-2">
-        {play.finale.standings
-          ? <button className="primary" onClick={() => go("ceremony")}>🏆 {t("ceremonyTitle")} →</button>
-          : <button className="finale-voting" onClick={() => go("voting")}>🔮 {t("voting")} →</button>}
+        {!play.finale.standings && <button className="finale-voting" onClick={() => go("voting")}>🔮 {t("voting")} →</button>}
         {play.finale.can_send_notes && <button className="finale-coral" onClick={() => go("finalNotes")}>
           💌 {t("sendFinalNote")} →
         </button>}
@@ -411,17 +421,19 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
   const sent = view === "sent" || view === "assigned";
   const reviewing = view === "secondReviews";
   const compensating = view === "compensation";
+  const bonus = view === "bonus";
   const heading = t(notes ? "notes" : "missions");
   const tabs = <>
     <h1>{heading}</h1>
     <div role="group" aria-label={heading} className="grid grid-cols-2 gap-2">
-      <button aria-pressed={!sent && !sendingFinal && !reviewing && !compensating} onClick={() => go(notes ? "notes" : "missions")}>{t("inbox")}</button>
+      <button aria-pressed={!sent && !sendingFinal && !reviewing && !compensating && !bonus} onClick={() => go(notes ? "notes" : "missions")}>{t("inbox")}</button>
       <button aria-pressed={sent} onClick={() => go(notes ? "sent" : "assigned")}>
         {t(notes ? "sent" : "assigned")}{!notes && rate && " ★"}
       </button>
       {notes && play.finale?.can_send_notes && <button className="finale-coral col-span-2"
         aria-pressed={sendingFinal} onClick={() => go("finalNotes")}>💌 {t("sendFinalNote")}</button>}
       {!notes && <>
+        <button aria-pressed={bonus} onClick={() => go("bonus")}>{t("bonusMission")}</button>
         <button className="second-review-tab" aria-pressed={reviewing} onClick={() => go("secondReviews")}>
           {t("secondReviews")}{!!play.assigned_reviews?.length && " · " + play.assigned_reviews.length}
         </button>
@@ -479,6 +491,8 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
       </blockquote>)}
     </>;
   }
+
+  if (bonus) return <>{tabs}<CompensationMissions play={play} roomId={roomId} action={action} bonus /></>;
 
   if (compensating) return <>{tabs}<CompensationMissions play={play} roomId={roomId} action={action} /></>;
 

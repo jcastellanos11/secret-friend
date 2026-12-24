@@ -183,7 +183,7 @@ function App() {
   function action(path: string, body = {}, indicator = path) {
     return run(async () => {
       if (path !== "me") await request(path, body, restoreSession(), roomId);
-      await openRoom(roomId);
+      await openRoom(roomId, path === "finale-publish" ? "results" : undefined);
       if (path === "wishlist" || path === "avatar" || path === "nickname") setMessage("updated");
       if (path === "final-notes") setMessage("note_sent");
       if (path === "finale-schedule") setMessage("updated");
@@ -214,6 +214,8 @@ function App() {
     ].map(Date.parse);
     const compensationDeadlines = [
       ...(play.compensation_checkpoint ? [play.compensation_checkpoint] : []),
+      ...(play.bonus ?? []).flatMap(m => m.deadline ? [m.deadline] : []),
+      ...(play.bonus_reviews ?? []).map(review => review.deadline),
       ...(play.compensation ?? []).flatMap(m => m.deadline ? [m.deadline] : []),
       ...(play.compensation_reviews ?? []).map(review => review.deadline),
     ].map(Date.parse);
@@ -303,7 +305,7 @@ function App() {
         </> : <LoadingButton actionKey="me" onClick={() => back("me")}>{t("refresh")}</LoadingButton>}
       </> : page === "room" && data ? <>
         <Room roomId={roomId} key={roomId} roomRefresh={roomRefresh} data={data} action={action} view={view} go={go}
-          username={account!.username} rotate={() => navigate("rotate")} logout={logout} back={() => back()} />
+          username={account!.username} notice={message} rotate={() => navigate("rotate")} logout={logout} back={() => back()} />
       </> : page === "backup" ? <>
         <h1>{t("backup")}</h1>
         <p>{t("backupHelp")}</p>
