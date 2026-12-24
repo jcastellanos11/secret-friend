@@ -1,8 +1,8 @@
 import { ShareJar } from "./ShareJar";
-import { jarHeight, jarImage, jarSlots, jarWidth } from "./jarArtwork";
-import { useEffect, useRef, useState } from "react";
+import { jarHeight, jarImage, jarWidth, layoutJarGifts } from "./jarArtwork";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import i18next from "i18next";
-import { request, restoreSession, type DailyNote, type ReceivedGift, type ReceivedNotePage } from "./api";
+import { loadJarNotes, request, restoreSession, type DailyNote, type ReceivedGift, type ReceivedNote, type ReceivedNotePage } from "./api";
 import { LoadingStatus, useSlowRequest } from "./Spinner";
 import { gifts } from "./gifts";
 import { Report, type Action } from "./Safety";
@@ -28,7 +28,8 @@ function Letter({note, close, action}: {note: JarNote; close: () => void; action
     <p className="my-5 whitespace-pre-wrap font-serif text-xl leading-relaxed">{note.body}</p>
     <Report kind={note.finalId ? "final_note" : "note"} target={note.finalId ?? String(note.day)} action={async (path, body, indicator) => {
       await action(path, body, indicator);
-      dialog.current?.close();
+      if (dialog.current?.open) dialog.current.close();
+      else close();
     }} />
   </dialog>;
 }
@@ -37,53 +38,54 @@ export function SurpriseJar({notes, roomId, memberId, profile, hasFinale, revisi
   notes: DailyNote[]; roomId: string; memberId: string; profile?: {nickname: string; avatar: string};
   hasFinale: boolean; revision: number; action: Action;
 }) {
-  const ordinary = [...notes].sort((a, b) => a.day - b.day);
   const prefix = `jar:${roomId}:${memberId}:`;
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
-  const [customizing, setCustomizing] = useState<{roomId?: string; collection: ReceivedGift[]}>();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [customizing, setCustomizing] = useState<ReceivedGift[]>();
   const [selected, setSelected] = useState<string>();
-  const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
-  const [result, setResult] = useState<{requested: number; data?: ReceivedNotePage}>();
-  const current = result?.requested === page ? result : undefined;
+  const [result, setResult] = useState<{revision: number; notes?: ReceivedNote[]}>();
+  const current = result?.revision === revision ? result : undefined;
   const loading = hasFinale && !current;
   const slow = useSlowRequest(loading);
   useEffect(() => {
     if (!hasFinale) return;
     const controller = new AbortController();
-    request<ReceivedNotePage>(`received-notes?page=${page}`, undefined, restoreSession(), roomId, controller.signal)
-      .then(data => { if (!controller.signal.aborted) setResult({requested: page, data}); },
-        () => { if (!controller.signal.aborted) setResult({requested: page}); });
+    const token = restoreSession();
+    loadJarNotes(page => request<ReceivedNotePage>(`received-notes?page=${page}`, undefined, token, roomId, controller.signal))
+      .then(notes => {
+        if (!controller.signal.aborted) setResult({revision, notes});
+      }, () => {
+        if (!controller.signal.aborted) setResult({revision});
+        controller.abort();
+      });
     return () => controller.abort();
-  }, [hasFinale, page, revision, retry, roomId]);
-  const loaded = current?.data;
-  const visible: JarNote[] = hasFinale
-    ? (loaded?.notes ?? []).slice().reverse().map(({final_id, ...note}) => ({
+  }, [hasFinale, revision, retry, roomId]);
+  const loaded = current?.notes;
+  const visible = useMemo<JarNote[]>(() => hasFinale
+    ? (loaded ?? []).map(({final_id, ...note}) => ({
         ...note, key: final_id ? `final:${final_id}` : String(note.day), finalId: final_id ?? undefined,
       }))
-    : ordinary.map(note => ({...note, key: String(note.day)}));
-  const count = hasFinale ? result?.data?.count ?? 0 : ordinary.length;
-  const pages = result?.data?.pages ?? 1;
-  const displayedPage = loaded?.page ?? page;
+    : [...notes].sort((a, b) => a.day - b.day).map(note => ({...note, key: String(note.day)})),
+  [hasFinale, loaded, notes]);
+  const count = visible.length;
+  const layout = useMemo(() => layoutJarGifts(count, 100, 100 * jarHeight / jarWidth), [count]);
+  // A representative subset moves in very full jars, keeping the animation budget bounded.
+  const motionStride = Math.ceil(count / 36);
   const letter = visible.find(note => note.key === selected);
-
-  function customize() {
-    if (!hasFinale) {
-      setCustomizing({collection: ordinary.map(({day, sweet}) => ({day, sweet, final_id: null}))});
-    } else if (loaded && loaded.notes.length === loaded.count) {
-      setCustomizing({collection: loaded.notes.map(({day, sweet, final_id}) => ({day, sweet, final_id})).reverse()});
-    } else {
-      setCustomizing({roomId, collection: []});
-    }
-  }
+  const storedReads = useMemo(() => {
+    const read = new Set<string>();
+    try {
+      for (const note of visible) if (localStorage.getItem(prefix + note.key)) read.add(note.key);
+    } catch { /* Keep in-memory status when storage is unavailable. */ }
+    return read;
+  }, [prefix, visible]);
 
   function isRead(key: string) {
-    try { return opened.has(key) || Boolean(localStorage.getItem(prefix + key)); }
-    catch { return opened.has(key); }
+    return opened.has(key) || storedReads.has(key);
   }
-  function turn(change: number) {
-    setSelected(undefined);
-    setPage(displayedPage + change);
+  function customize() {
+    setCustomizing(visible.map(({day, sweet, finalId}) => ({day, sweet, final_id: finalId ?? null})));
   }
   function open(key: string) {
     setSelected(key);
@@ -96,47 +98,50 @@ export function SurpriseJar({notes, roomId, memberId, profile, hasFinale, revisi
       <div className="jar-heading">
         <h2>{t("jar")}</h2>
         {profile && <button className="jar-share-button" type="button" aria-label={t("shareJar")}
-          title={t("shareJar")} aria-haspopup="dialog" disabled={loading} onClick={customize}>
+          title={t("shareJar")} aria-haspopup="dialog" disabled={hasFinale && !loaded} onClick={customize}>
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
             stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 16V3m-4 4 4-4 4 4M6 11H4v10h16V11h-2" />
           </svg>
         </button>}
       </div>
-      {!loading && (!hasFinale || loaded) && <small>{count ? t("jarHelp") : t("noNotes")}</small>}
-      {(pages > 1 || displayedPage > 1) && <div className="jar-pages">
-        <button type="button" disabled={loading || displayedPage === 1} onClick={() => turn(-1)}>{t("jarNewer")}</button>
-        <span aria-live="polite">{i18next.t("jarPage", {page: displayedPage, pages, total: count})}</span>
-        <button type="button" disabled={loading || displayedPage >= pages} onClick={() => turn(1)}>{t("jarOlder")}</button>
-      </div>}
+      {(!hasFinale || loaded) && <>
+        <strong className="jar-count">{i18next.t("shareSurprises", {count})}</strong>
+        <small>{count ? t("jarHelp") : t("noNotes")}</small>
+      </>}
       {loading && <LoadingStatus slow={slow} />}
       {current && !loaded && <button type="button" onClick={() => {
         setResult(undefined);
         setRetry(value => value + 1);
       }}>{t("tryAgain")}</button>}
       <div className="jar-frame">
-        <div className="jar">
+        <div className="jar" data-reading={Boolean(letter || customizing)} style={{
+          "--gift-cell": layout.cell + "%",
+          "--gift-size": layout.size + "cqw",
+          "--gift-travel": layout.cell * .12 + "cqw",
+        } as CSSProperties}>
           <img src={jarImage} alt="" width={jarWidth} height={jarHeight} />
           {visible.map((note, i) => <button key={note.key} className="jar-gift"
-            data-new={!isRead(note.key)} data-finale={Boolean(note.finalId)} aria-haspopup="dialog"
-            aria-label={`${t("day")} ${note.day}, ${label(note)}, ${status(note.key)}`}
-            style={{left: jarSlots[i][0] + "%", top: jarSlots[i][1] + "%"}}
+            data-new={!isRead(note.key)} data-finale={Boolean(note.finalId)}
+            data-float={i % motionStride === 0} aria-haspopup="dialog"
+            aria-label={`${i + 1}. ${t("day")} ${note.day}, ${label(note)}, ${status(note.key)}`}
+            style={{left: layout.positions[i][0] + "%", top: layout.positions[i][1] * jarWidth / jarHeight + "%"}}
             onClick={() => open(note.key)}><span>{icon(note)}</span></button>)}
         </div>
       </div>
     </section>
-    <details hidden={!visible.length}>
+    <details hidden={!visible.length} onToggle={event => setHistoryOpen(event.currentTarget.open)}>
       <summary>{t("noteHistory")} · {count}</summary>
-      <ol className="mt-2">{visible.map(note => <li key={note.key} className="py-1">
+      {historyOpen && <ol className="jar-history mt-2">{visible.map(note => <li key={note.key} className="py-1">
         <button className="flex w-full items-center gap-3 text-left" aria-haspopup="dialog"
           onClick={() => open(note.key)}>
           <span aria-hidden="true" data-finale={Boolean(note.finalId)} className="jar-history-gift text-2xl">{icon(note)}</span>
           {t("day")} {note.day} · {label(note)}
           <small className="ml-auto">{status(note.key)}</small>
         </button>
-      </li>)}</ol>
+      </li>)}</ol>}
     </details>
-    {customizing && profile && <ShareJar profile={profile} {...customizing}
+    {customizing && profile && <ShareJar profile={profile} collection={customizing}
       close={() => setCustomizing(undefined)} />}
     {letter && <Letter note={letter} close={() => setSelected(undefined)} action={action} />}
   </>;

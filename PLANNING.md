@@ -136,6 +136,8 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 
 - Share My Jar exports gifts from the complete combined inbox and packs larger collections inside the original artwork. Verified in 20 frontend tests and the production build, including a 964-gift layout and repeated emojis drawn in both formats. The focused SQLite test verified exact gift projection and moderation for 29 mixed notes. Native browser sharing remains a manual check.
 
+- The interactive jar now lays out the full mixed inbox at once with the same packing used by exports. Existing API pages load four at a time in the background, and the chronological history remains a full-size selection alternative. Verified in 22 frontend tests, EN/ES/TR static rendering, and the production build. Manual browser interaction remains pending.
+
 ## Minimal implementation design (proposed)
 
 Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/auth, missions, scoring/settlement, moderation and results. No generic game engine.

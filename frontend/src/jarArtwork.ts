@@ -20,7 +20,8 @@ const glassBands = [
 export function layoutJarGifts(count: number, width: number, height: number) {
   if (count <= jarSlots.length) {
     return {
-      size: Math.round(width * .077),
+      size: width * .077,
+      cell: width * .115,
       positions: jarSlots.slice(0, count).map(([x, y]) => [width * x / 100, height * y / 100]),
     };
   }
@@ -49,5 +50,5 @@ export function layoutJarGifts(count: number, width: number, height: number) {
       }
     }
   }
-  return {size: pitch * .78, positions};
+  return {size: pitch * .68, cell: pitch, positions};
 }

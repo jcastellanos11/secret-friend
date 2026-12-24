@@ -3,7 +3,7 @@ import test from "node:test";
 import { createServer } from "vite";
 import { jarHeight, jarSlots, jarWidth, layoutJarGifts } from "../src/jarArtwork.ts";
 
-test("share layout keeps every gift inside the glass, including a full room's collection", () => {
+test("shared jar layout keeps every gift inside the glass, including a full room's collection", () => {
   for (const width of [720, 990]) {
     const height = width * jarHeight / jarWidth;
     assert.equal(layoutJarGifts(0, width, height).positions.length, 0);
@@ -13,17 +13,21 @@ test("share layout keeps every gift inside the glass, including a full room's co
     let lastSize = Infinity;
     // A 20-player room allows up to 19 × 50 finale gifts and 14 ordinary gifts.
     for (const count of [15, 29, 50, 250, 964]) {
-      const {size, positions} = layoutJarGifts(count, width, height);
+      const {size, cell, positions} = layoutJarGifts(count, width, height);
       assert.equal(positions.length, count);
       assert.ok(size > 0 && size <= lastSize);
       lastSize = size;
+      const interactive = layoutJarGifts(count, 100, 100 * jarHeight / jarWidth);
+      assert.ok(Math.abs(interactive.size / 100 - size / width) < 1e-9);
+      const angle = 4 * Math.PI / 180;
+      assert.ok(size * (Math.sin(angle) + Math.cos(angle)) + cell * .24 <= cell);
       for (const [index, [x, y]] of positions.entries()) {
         assert.ok(x - size / 2 >= width * .244 && x + size / 2 <= width * .746);
         assert.ok(y - size / 2 >= height * .38 && y + size / 2 <= height * .89);
         assert.ok(y - size / 2 >= height * .52 || x + size / 2 <= width * .53);
         assert.ok(y + size / 2 <= height * .83 || (x - size / 2 >= width * .32 && x + size / 2 <= width * .68));
         assert.ok(positions.slice(index + 1).every(([otherX, otherY]) =>
-          Math.abs(otherX - x) >= size || Math.abs(otherY - y) >= size));
+          Math.abs(otherX - x) >= cell - 1e-9 || Math.abs(otherY - y) >= cell - 1e-9));
       }
     }
   }

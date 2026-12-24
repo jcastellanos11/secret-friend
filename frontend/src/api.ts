@@ -121,6 +121,26 @@ export async function request<T>(path: string, body?: object, token?: string, ro
   return result;
 }
 
+export async function loadJarNotes(readPage: (page: number) => Promise<ReceivedNotePage>) {
+  const first = await readPage(1);
+  const notes = [...first.notes];
+  // Keep the existing page size and limit concurrent requests in large rooms.
+  const batchSize = 4;
+  for (let page = 2; page <= first.pages; page += batchSize) {
+    const batch = await Promise.all(Array.from({length: Math.min(batchSize, first.pages - page + 1)},
+      (_, index) => readPage(page + index)));
+    batch.forEach((result, index) => {
+      if (result.page !== page + index || result.count !== first.count || result.pages !== first.pages) {
+        throw new Error("jar inbox changed while loading");
+      }
+      notes.push(...result.notes);
+    });
+  }
+  const ids = new Set(notes.map(note => note.final_id ? `final:${note.final_id}` : String(note.day)));
+  if (notes.length !== first.count || ids.size !== first.count) throw new Error("incomplete jar inbox");
+  return notes.reverse();
+}
+
 export function invitation(value: string) {
   const input = value.trim();
   if (/^[a-z0-9]{6}$/i.test(input)) return input.toUpperCase();

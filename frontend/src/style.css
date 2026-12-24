@@ -146,46 +146,49 @@ summary { cursor: pointer; font-weight: 600; }
   border-radius: 1.25rem;
   padding-top: 1rem;
 }
-.jar-frame { width: min(100%, 19rem); margin: auto; overflow: hidden; }
+.jar-count { display: block; font-size: .95rem; }
+.jar-history { max-height: 25rem; overflow-y: auto; padding-inline: .25rem; }
+.jar-frame { width: min(100%, 23rem); margin: auto; overflow: hidden; }
 .jar { position: relative; width: 150%; margin-left: -25%; container-type: inline-size; }
 .jar img { width: 100%; height: auto; }
 .jar-gift {
   position: absolute;
   translate: -50% -50%;
-  width: 11.5%;
+  width: var(--gift-cell);
   aspect-ratio: 1;
   min-height: 0;
   padding: 0;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  font-size: 7.5cqw;
+  font-size: var(--gift-size);
   line-height: 1;
   background: transparent;
-  text-shadow: 0 2px 2px #193f3930;
 }
 .jar-gift > span { pointer-events: none; }
+.jar-gift:focus-visible { z-index: 1; }
 .jar-gift[data-new=true] {
   background: radial-gradient(#fff9bd, #ffe58170 50%, transparent 72%);
-  text-shadow: 0 0 6px white, 0 0 12px #ffb635;
+  text-shadow: 0 0 .16em white, 0 0 .26em #ffb635;
 }
 .jar-gift[data-new=true]::after {
-  content: "✦"; position: absolute; top: 0; right: 0; font-size: 3.5cqw; color: #a54619;
+  content: "✦"; position: absolute; top: 0; right: 0; font-size: .45em; color: #a54619;
+  pointer-events: none;
 }
-/* Animate only the glyph so the hit area never shifts. */
+/* The glyph drifts inside a stationary hit target. */
 @media (prefers-reduced-motion: no-preference) {
-  .jar-gift > span {
-    --drift-x: 13%;
-    --drift-y: 11%;
-    animation: drift 3.7s ease-in-out -1.3s infinite;
+  .jar-gift[data-float=true] > span {
+    --drift-x: var(--gift-travel);
+    --drift-y: calc(var(--gift-travel) * .8);
+    animation: drift 4.9s ease-in-out -1.3s infinite;
   }
-  .jar-gift:nth-of-type(even) > span { --drift-x: -13%; animation-direction: reverse; }
-  .jar-gift:nth-of-type(3n) > span { --drift-y: 8%; animation-duration: 4.3s; }
-  .jar-gift:nth-of-type(3n + 1) > span { --drift-y: -11%; animation-duration: 3.2s; }
-  .jar-gift:nth-of-type(4n + 1) > span { animation-delay: -.4s; }
-  .jar-gift:nth-of-type(4n + 2) > span { animation-delay: -2.1s; }
-  .jar-gift:nth-of-type(4n + 3) > span { animation-delay: -3.3s; }
-  .jar-gift:is(:hover, :focus) > span { animation-play-state: paused; }
+  .jar-gift[data-float=true]:nth-of-type(even) > span { --drift-x: calc(-1 * var(--gift-travel)); }
+  .jar-gift[data-float=true]:nth-of-type(3n) > span { --drift-y: calc(-1 * var(--gift-travel)); animation-direction: reverse; }
+  .jar-gift[data-float=true]:nth-of-type(5n) > span { animation-duration: 6.3s; animation-delay: -3.7s; }
+  .jar-gift[data-float=true]:nth-of-type(7n + 1) > span { animation-duration: 3.9s; animation-delay: -2.1s; }
+  .jar-gift[data-float=true]:nth-of-type(8n + 2) > span { animation-delay: -.4s; }
+  .jar-gift[data-float=true]:is(:hover, :focus) > span,
+  .jar[data-reading=true] .jar-gift[data-float=true] > span { animation-play-state: paused; }
   @keyframes drift {
     0%, 100% { transform: translate(0, var(--drift-y)) rotate(-4deg); }
     25% { transform: translate(var(--drift-x), 0) rotate(4deg); }
@@ -193,6 +196,7 @@ summary { cursor: pointer; font-weight: 600; }
     75% { transform: translate(calc(-1 * var(--drift-x)), 0) rotate(-2deg); }
   }
 }
+
 .letter {
   position: fixed;
   margin: auto;
@@ -562,8 +566,7 @@ main > .loading-slow {
 .finale-coral :focus-visible, .finale-coral input:focus-visible + span { outline-color: var(--finale-text); }
 .jar-history-gift[data-finale=true] { background: #ffc6bf; border-radius: .5rem; padding: .15rem .25rem; }
 .jar-gift[data-finale=true] { background: radial-gradient(#ffc6bf, #f5827b88 53%, transparent 73%); }
-.jar-gift[data-finale=true][data-new=true] { text-shadow: 0 0 6px white, 0 0 12px #ed6662; }
-.jar-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; }
+.jar-gift[data-finale=true][data-new=true] { text-shadow: 0 0 .16em white, 0 0 .26em #ed6662; }
 @media (prefers-color-scheme: dark) {
   .finale-voting { background: #34224d; color: #f2eafe; border-color: #8262a4; }
   .finale-voting .primary { background: #8953c0; }

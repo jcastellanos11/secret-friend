@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkPassword, getHealth, destination, invitation, request, restoreSession, storeSession } from "../src/api.ts";
+import { checkPassword, getHealth, destination, invitation, loadJarNotes, request, restoreSession, storeSession } from "../src/api.ts";
 import { resources } from "../src/messages.ts";
 
 test("all three languages cover the same labels", () => {
@@ -134,4 +134,34 @@ test("evidence sends only binary content with the session and room headers", asy
     return new Response(null, {status: 204});
   });
   await request("evidence/opaque", photo, "secret", "current");
+});
+
+
+test("jar collects all ordinary and finale notes with bounded concurrent requests", async () => {
+  const ordinary = Array.from({length: 14}, (_, i) => ({day: 14 - i, body: "Ordinary", sweet: "donut", final_id: null}));
+  const finale = Array.from({length: 950}, (_, i) => ({day: 14, body: "Finale", sweet: "donut", final_id: String(i)}));
+  const inbox = [...finale, ...ordinary];
+  const called = [];
+  let pending = 0;
+  let peak = 0;
+  const notes = await loadJarNotes(async page => {
+    called.push(page);
+    peak = Math.max(peak, ++pending);
+    await Promise.resolve();
+    pending--;
+    return {page, pages: Math.ceil(inbox.length / 14), count: inbox.length,
+      notes: inbox.slice((page - 1) * 14, page * 14)};
+  });
+  assert.deepEqual(notes, inbox.slice().reverse());
+  assert.equal(new Set(called).size, 69);
+  assert.equal(called.length, 69);
+  assert.equal(peak, 4);
+});
+
+test("jar rejects a moving or incomplete inbox instead of presenting a partial collection", async () => {
+  const note = {day: 1, body: "Ordinary", sweet: null, final_id: null};
+  await assert.rejects(loadJarNotes(async page => ({page, pages: 2, count: page === 1 ? 2 : 1,
+    notes: [note]})), /jar inbox changed/);
+  await assert.rejects(loadJarNotes(async page => ({page, pages: 2, count: 2,
+    notes: [note]})), /incomplete jar inbox/);
 });
