@@ -377,7 +377,7 @@ class CompensationMission(BaseModel):
 
 
 AssignmentBlock = Literal["day_closed", "taskUnavailable", "missionRecipientRejectionLimit",
-                          "missionAssignmentLimit", "missionAttemptLimit", "missionCompensationReserved"]
+                          "missionAssignmentLimit", "missionAttemptLimit"]
 
 
 class MissionLimits(BaseModel):

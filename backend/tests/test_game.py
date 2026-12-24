@@ -666,6 +666,95 @@ def test_owner_withdrawal_at_final_cutoff(client, pair):
     assert play(client, receiver)["received"][0]["rating"] == 3
 
 
+@pytest.mark.parametrize(("activity_close", "utc_close"), [("18:00", "15:00"), ("17:45", "14:45")])
+def test_final_gallery_publishes_at_activity_close_before_reveal(client, pair, pool, activity_close, utc_close):
+    from datetime import time, timedelta
+    from app.moderation import compensation_gallery_id
+    from app.tables import evidence, finals, rooms
+
+    giver, receiver, viewer = pair
+    activate_compensation(pool, at(1))
+    with pool.begin() as db:
+        db.execute(rooms.update().where(rooms.c.id == giver["room_id"])
+                   .values(vote_time=time.fromisoformat(activity_close), vote_close_time=time(19)))
+
+    def freeze(now):
+        app.dependency_overrides[utc_now] = lambda: now
+
+    def feed():
+        response = client.get("/api/gallery/feed", headers=headers(viewer))
+        assert response.status_code == 200
+        return [(photo["id"], photo["day"]) for photo in response.json()]
+
+    def photo_status(photo_id, variant=""):
+        return client.get("/api/gallery/" + photo_id + variant, headers=headers(viewer)).status_code
+
+    # Day 4 still publishes at midnight. Give the final-day offers before the compensation checkpoint.
+    at(5, 20)
+    previous = offer(client, giver)
+    submit(client, receiver, previous)
+    assert feed() == []
+    at(6, 8)
+    rated, pending, late = [offer(client, giver) for _ in range(3)]
+    assert decision(client, receiver, late, "accept").status_code == 204
+    at(6, 14)
+    submit(client, receiver, rated)
+    submit(client, receiver, pending)
+    assert rate_photo(client, giver, rated, 5).status_code == 204
+    room_view = me(client, receiver)
+    compensation = [item["id"] for item in room_view["play"]["compensation"]
+                    if item["day"] == 5 and item["status"] == "offered"]
+    assert len(compensation) == 2
+    assert upload_compensation(client, receiver, compensation[0]).status_code == 204
+    with pool.connect() as db:
+        photo_ids = dict(db.execute(select(evidence.c.mission_id, evidence.c.photo_id)).all())
+    final_ids = {photo_ids[rated], photo_ids[pending], compensation_gallery_id(compensation[0])}
+
+    closes = datetime.fromisoformat(f"2030-01-06T{utc_close}:00+00:00")
+    freeze(closes - timedelta(microseconds=1))
+    assert feed() == [(photo_ids[previous], 4)]
+    for photo_id in final_ids:
+        assert photo_status(photo_id) == photo_status(photo_id, "/thumbnail") == 404
+        assert post(client, viewer, "gallery/react", id=photo_id, reaction="heart").status_code == 404
+
+    # Read at the deadline before a dashboard request or scheduler pass can settle the day.
+    freeze(closes)
+    published = feed()
+    assert published[0] == (photo_ids[previous], 4)
+    assert len(published) == 4 and set(published[1:]) == {(photo_id, 5) for photo_id in final_ids}
+    with pool.connect() as db:
+        assert db.scalar(select(settlements.c.day).where(
+            settlements.c.room_id == giver["room_id"], settlements.c.day == 5)) is None
+    for photo_id in final_ids:
+        assert photo_status(photo_id) == photo_status(photo_id, "/thumbnail") == 200
+        assert post(client, viewer, "gallery/react", id=photo_id, reaction="heart").status_code == 200
+
+    # Scheduled settlement works without a connected gameplay client and leaves the feed stable on retries.
+    run(pool, closes)
+    after = closes + timedelta(minutes=1)
+    run(pool, after)
+    freeze(after)
+    assert feed() == published
+    response = client.post("/api/evidence/" + late, headers=headers(receiver), content=jpeg())
+    assert response.status_code == 409
+    assert upload_compensation(client, receiver, compensation[1]).status_code == 409
+    with pool.connect() as db:
+        assert db.scalars(select(settlements.c.day).where(
+            settlements.c.room_id == giver["room_id"], settlements.c.day == 5)).all() == [5]
+        assert db.scalar(select(finals.c.room_id).where(finals.c.room_id == giver["room_id"])) is None
+    player_id = room_view["me"]
+    assert post(client, viewer, "vote", favorite=player_id).status_code == 204
+    at(6, 16)  # 19:00 in Istanbul, the configured voting close.
+    assert post(client, viewer, "vote", favorite=None).status_code == 409
+    assert feed() == published
+    reveal = at(6, 17)
+    run(pool, reveal)
+    result = next(row for row in play(client, viewer)["finale"]["standings"] if row["player"] == player_id)
+    assert result["completed"] == 4 and result["mean_rating"] == 5
+    assert {"coolest", "creative", "favorite"} <= set(result["awards"])
+    assert feed() == published
+
+
 def test_private_editable_ballot_and_exact_reveal(client, pair, pool):
     from app.tables import finals
     giver, receiver, host = pair
@@ -1330,7 +1419,7 @@ def test_compensation_auto_evaluation_deadline(client, pair, pool, monkeypatch, 
     assert [r["amount"] for r in audit["entries"] if r["action"] == "compensation_auto"] == [3]
 
 
-def test_compensation_final_reservation_and_settlement(client, pair, pool):
+def test_compensation_final_batch_and_settlement(client, pair, pool):
     giver, recipient, _ = pair
     activate_compensation(pool, at(1))
     at(6, 8)
@@ -1347,12 +1436,12 @@ def test_compensation_final_reservation_and_settlement(client, pair, pool):
     assert view["mission_limits"]["assigned"] == 0 and view["next_attempt"] == 2
     offer(client, giver)
     view = play(client, giver)
-    assert view["mission_limits"]["assigned"] == 1 and view["next_attempt"] is None
-    assert view["mission_limits"]["assignment_block"] == "missionCompensationReserved"
-    response = post(client, giver, "missions", day=5, attempt=3, custom="Duplicate opportunity")
-    assert response.status_code == 409 and response.json()["detail"] == "missionCompensationReserved"
+    assert view["mission_limits"]["assigned"] == 1 and view["next_attempt"] == 3
+    assert view["mission_limits"]["assignment_block"] is None
     at(6, 14)
     assert upload_compensation(client, recipient, final_batch[-1]["id"]).status_code == 204
+    offer(client, giver)
+    assert play(client, giver)["mission_limits"]["assigned"] == 2
     final = at(6, 17)
     run(pool, final)
     run(pool, final)
@@ -1363,6 +1452,52 @@ def test_compensation_final_reservation_and_settlement(client, pair, pool):
     assert [r["amount"] for r in audit["entries"] if r["action"] == "compensation_auto"] == [3]
     row = next(p for p in view["finale"]["standings"] if p["player"] == me(client, recipient)["me"])
     assert row["score"] == audit["score"] and row["completed"] == 1
+
+
+@pytest.mark.parametrize("pending_count", [1, 2, 3])
+def test_final_compensation_leaves_all_ordinary_slots_open(client, pair, pool, pending_count):
+    giver, recipient, _ = pair
+    activate_compensation(pool, at(1))
+    at(5, 8)
+    for _ in range(3):
+        offer(client, giver)
+    at(6, 8)
+    # Rejections count toward the shortfall calculation but free ordinary slots.
+    previous_attempts = 3 - pending_count
+    for _ in range(previous_attempts):
+        assert decision(client, recipient, offer(client, giver), "reject").status_code == 204
+
+    at(6, 9)
+
+    def pending_compensation():
+        return [item for item in play(client, recipient)["compensation"]
+                if item["day"] == 5 and item["status"] == "offered"]
+
+    batch = pending_compensation()
+    assert len(batch) == pending_count
+    assigned = []
+    for used in range(3):
+        view = play(client, giver)
+        assert view["mission_limits"]["assigned"] == used
+        assert view["mission_limits"]["assignments"] == 3
+        assert view["mission_limits"]["assignment_block"] is None
+        assert view["next_attempt"] == previous_attempts + used + 1
+        assigned.append(offer(client, giver))
+
+    view = play(client, giver)
+    assert view["mission_limits"]["assigned"] == 3
+    assert view["next_attempt"] is None
+    assert view["mission_limits"]["assignment_block"] == "missionAssignmentLimit"
+    response = post(client, giver, "missions", day=5, attempt=previous_attempts + 4, custom="Over quota")
+    assert response.status_code == 409 and response.json()["detail"] == "missionAssignmentLimit"
+    assert pending_compensation() == batch
+
+    if previous_attempts == 2:
+        assert decision(client, recipient, assigned[0], "reject").status_code == 204
+        view = play(client, giver)
+        assert view["mission_limits"]["assigned"] == 2
+        assert view["next_attempt"] is None
+        assert view["mission_limits"]["assignment_block"] == "missionRecipientRejectionLimit"
 
 
 def test_compensation_report_blocks_photo_and_removes_unrated_reward(client, pair, pool, monkeypatch):
@@ -1405,7 +1540,7 @@ def test_compensation_report_blocks_photo_and_removes_unrated_reward(client, pai
     assert client.get("/api/compensation-evidence/" + mission["id"], headers=headers(giver)).status_code == 404
 
 
-def test_compensation_final_short_day_does_not_penalize_reserved_sender(client, pair, pool):
+def test_compensation_final_short_day_keeps_existing_score_waiver(client, pair, pool):
     from datetime import time
     from app.tables import rooms
 
@@ -1416,7 +1551,7 @@ def test_compensation_final_short_day_does_not_penalize_reserved_sender(client, 
     at(5, 21)
     view = play(client, recipient)
     assert len([m for m in view["compensation"] if m["day"] == 5]) == 6
-    assert play(client, giver)["next_attempt"] is None
+    assert play(client, giver)["next_attempt"] == 1
     run(pool, at(6, 2))
     audit = client.get("/api/score-history", headers=headers(giver)).json()
     assert not any(r["day"] == 5 and r["action"] == "missed_assignment" for r in audit["entries"])

@@ -89,9 +89,11 @@ Use the configured final-day activity cutoff for voting and meeting uploads. Fre
 
 ## Compensation missions
 
-Revision `0010_compensation_missions` records when the new rule activates. The application generates system missions for daily shortages, reserves final-day opportunities and uses private anonymous photo evaluation. Previously settled +5 rewards remain in score history.
+Revision `0010_compensation_missions` records when the new rule activates. The application generates system missions for daily shortages, issues an extra final-day batch and uses private anonymous photo evaluation. Previously settled +5 rewards remain in score history.
 
 ### Daily gallery follow-up
+
+- Verified existing final-day publication at 18:00 and 17:45 room-local time through the gallery feed, image endpoints, reactions, repeat settlement and final awards. Focused SQLite verification passed 13 tests with one PostgreSQL-only skip. No runtime change or migration was required.
 
 - [x] Closed-day gallery entries are shared across active room members and include valid ordinary and compensation evidence regardless of ratings or reviews. Dates use the room's local submission day.
 - [x] Isolated tests verified a 27-photo Day 2 fixture across multiple viewers, compensation evidence, cross-room access and moderation. Targeted backend tests, frontend tests and the production build passed. Hosted verification for room `8XE4T7` remains pending.
@@ -121,7 +123,9 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 - Three ordinary assignment slots per room-local day can be used in parallel. Earlier pending missions retain their deadlines and leave the new day's slots available. Assignment still uses the room lock and unique attempt IDs. Revision `0013_parallel_missions` removes the former single-pending constraint without rewriting data.
 - Verified with 26 focused SQLite tests, 18 frontend tests, static EN/ES/TR progress checks and the production build. The PostgreSQL migration SQL rendered offline. Live migration and row-lock concurrency tests remain pending.
 
-- Mission assignment writes and both frontend views now share the same eligibility reasons. Rejected missions release ordinary slots even after final-day reservations. Verified with seven focused SQLite tests, 22 frontend tests, EN/ES/TR render checks and the production build. Two PostgreSQL-only tests were skipped. No migration was required.
+- Mission assignment writes and both frontend views now share the same eligibility reasons. Rejected missions release ordinary slots after the final-day compensation checkpoint. Verified with seven focused SQLite tests, 22 frontend tests, EN/ES/TR render checks and the production build. Two PostgreSQL-only tests were skipped. No migration was required.
+
+- Final-day compensation batches and ordinary assignment slots are independent. Regression tests cover one, two, and three pending compensation missions, the ordinary quota and the rejection limit. Verified with 24 focused SQLite tests, 22 frontend tests, EN/ES/TR render checks and the production build. One PostgreSQL-only test was skipped. No migration was required.
 
 ## The Grand Finale
 

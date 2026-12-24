@@ -128,7 +128,7 @@ def compensation_view(db, room, me, day, now):
                                                        prompt=r.prompt) for r in reviews])
 
 
-def assignment_block(db, room, giver, day, sent, today, occupied, match_suspended) -> s.AssignmentBlock | None:
+def assignment_block(room, day, sent, today, occupied, match_suspended) -> s.AssignmentBlock | None:
     if not day:
         return "day_closed"
     if match_suspended is not False:
@@ -139,8 +139,6 @@ def assignment_block(db, room, giver, day, sent, today, occupied, match_suspende
         return "missionAssignmentLimit"
     if len(today) >= scoring.MAX_ATTEMPTS:
         return "missionAttemptLimit"
-    if not compensation.permits_ordinary_offer(db, room, giver, day, occupied):
-        return "missionCompensationReserved"
     return None
 
 
@@ -159,7 +157,7 @@ def play_view(db, room, me, now, incoming_pair, outgoing_pair, *, include_galler
                             .with_only_columns(evidence.c.mission_id, evidence.c.photo_id)).all()) if photo_candidates else {}
     hidden = submitted - photos.keys()
     occupied = scoring.occupied_slots(today)
-    blocked = assignment_block(db, room, me.id, day, sent, today, occupied,
+    blocked = assignment_block(room, day, sent, today, occupied,
                                outgoing_pair.suspended if outgoing_pair else None)
     choices = options(sent) if blocked is None else {}
     return s.Play(
@@ -267,7 +265,7 @@ def offer(body: s.Offer, identity=Depends(room_session), now: datetime = Depends
     with turn(pool, identity, now, body.day) as (db, room, me, day):
         sent = mission_list(db, room, me.id)
         today = [m for m in sent if m.day == day]
-        blocked = assignment_block(db, room, me.id, day, sent, today,
+        blocked = assignment_block(room, day, sent, today,
                                    scoring.occupied_slots(today), suspended(db, room, me.id))
         if blocked is not None:
             raise HTTPException(409, blocked)

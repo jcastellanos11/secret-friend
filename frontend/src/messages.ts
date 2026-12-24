@@ -498,7 +498,6 @@ const labels: Record<string, [string, string, string]> = {
   missionRecipientRejectionLimit: ["Your recipient has reached today’s limit of three ordinary rejections.", "Tu destinatario alcanzó el límite de tres rechazos normales de hoy.", "Eşleştiğin kişi bugünkü üç normal ret sınırına ulaştı."],
   missionAssignmentLimit: ["All three of today’s assignment slots are filled.", "Ya ocupaste los tres espacios de asignación de hoy.", "Bugünkü üç görev verme hakkının tamamı doldu."],
   missionAttemptLimit: ["Today’s assignment attempt limit has been reached.", "Se alcanzó el límite de intentos de asignación de hoy.", "Bugünkü görev verme denemesi sınırına ulaşıldı."],
-  missionCompensationReserved: ["The remaining slots are reserved for final-day compensation missions.", "Los espacios restantes están reservados para las misiones de compensación del último día.", "Kalan haklar son günün telafi görevleri için ayrıldı."],
   missionRejectionLimit: ["You’ve reached today’s ordinary rejection limit.", "Alcanzaste el límite de rechazos normales de hoy.", "Bugünkü normal ret sınırına ulaştın."],
   not_found: ["This mission or photo is unavailable.", "Esta misión o foto no está disponible.", "Bu görev veya fotoğraf kullanılamıyor."],
   lobby: ["Waiting room", "Sala de espera", "Bekleme odası"],

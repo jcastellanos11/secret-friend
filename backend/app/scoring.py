@@ -118,21 +118,22 @@ def settle_day(db, room, day, now, governed):
         missions.c.room_id == room.id, missions.c.day == day)).all()
     assigned = {m.giver for m in attempts}
     valid = {m.giver for m in attempts if m.status != "protected"}
-    blocked_givers = set()
+    excused_givers = set()
     if governed and day == room.days and compensation.final_checkpoint(room) == day_start(room, day):
-        fully_reserved = select(compensation_missions.c.player_id).where(
+        # Preserve the short-final-day scoring waiver independently of assignment eligibility.
+        full_batches = select(compensation_missions.c.player_id).where(
             compensation_missions.c.room_id == room.id, compensation_missions.c.source_day == day
         ).group_by(compensation_missions.c.player_id).having(func.count() == compensation.OPPORTUNITIES)
-        reserved_givers = select(assignments.c.giver).where(
-            assignments.c.room_id == room.id, assignments.c.recipient.in_(fully_reserved))
-        blocked_givers.update(db.scalars(reserved_givers))
+        short_day_givers = select(assignments.c.giver).where(
+            assignments.c.room_id == room.id, assignments.c.recipient.in_(full_batches))
+        excused_givers.update(db.scalars(short_day_givers))
     events = []
     for pair in pairs:
         if pair.suspended or pair.giver in valid:
             continue
         if not governed:
             events.append(score_row(room, pair.recipient, day, "no_mission", NO_MISSION, now))
-        if pair.giver not in assigned and pair.giver not in blocked_givers:
+        if pair.giver not in assigned and pair.giver not in excused_givers:
             events.append(score_row(room, pair.giver, day, "missed_assignment", MISSED_ASSIGNMENT, now))
     if events:
         db.execute(score_events.insert().values(events))

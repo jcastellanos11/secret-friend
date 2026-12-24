@@ -65,7 +65,7 @@ export type GalleryInteractions = {
 };
 export type GalleryEntry = Player & {id: string; day: number | null; image_version?: string | null} & GalleryInteractions;
 type AssignmentBlock = "day_closed" | "taskUnavailable" | "missionRecipientRejectionLimit"
-  | "missionAssignmentLimit" | "missionAttemptLimit" | "missionCompensationReserved";
+  | "missionAssignmentLimit" | "missionAttemptLimit";
 export type Play = {
   mission_limits: {
     assigned: number; assignments: number; assignment_block: AssignmentBlock | null;
