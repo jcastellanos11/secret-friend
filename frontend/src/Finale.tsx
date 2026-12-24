@@ -1,3 +1,4 @@
+import { awards, awardTitleKey } from "./awardPresentation";
 import { LoadingButton } from "./Spinner";
 import { Confetti } from "./Confetti";
 import { useEffect, useId, useRef, useState } from "react";
@@ -12,17 +13,6 @@ export const localTime = (iso: string, timeZone: string) =>
 
 const stats = ["notes", "assigned", "completed", "mean_rating", "declined", "rejected_by_friend",
   "committed_days", "unfinished", "missed", "favorites"] as const;
-
-const awards = {
-  golden: ["🏆", "score"], favorite: ["💖", "favorites"], brave: ["🦁", "declined", "completed"],
-  committed: ["📅", "committed_days"], disguise: ["🎭"], coolest: ["😎", "completed"],
-  creative: ["🎨", "mean_rating"], sweetest: ["🍬", "notes"], solver: ["🔍"],
-  ghost: ["👻", "notes"], lazy: ["🐼", "completed"], sleepy: ["😴", "assigned"],
-  busted: ["💡"], chicken: ["🐔", "declined"], procrastinator: ["⏳", "unfinished"],
-  judge: ["⚖️", "missed"], too_far: ["🌶️", "rejected_by_friend"],
-  joker: ["😂"], loved: ["❤️"], generous: ["🎁"], abandoned: ["🏝️"], custom_creative: ["🎨"],
-  salty: ["🧂"], dry: ["🌵"], puker: ["🤮"], cruel: ["🌶️"],
-} as const;
 
 const humorousAwards = new Set([
   "ghost", "lazy", "sleepy", "busted", "chicken", "procrastinator", "judge", "too_far",
@@ -103,8 +93,8 @@ export function VotingPanel({finale, data, action}: {finale: Finale; data: Dashb
   </section>;
 }
 
-export function FinalePanel({finale, data, roomId}: {
-  finale: Finale; data: Dashboard; roomId: string;
+export function FinalePanel({finale, data, roomId, replay}: {
+  finale: Finale; data: Dashboard; roomId: string; replay: () => void;
 }) {
   const {members, me} = data;
   const {standings} = finale;
@@ -131,10 +121,11 @@ export function FinalePanel({finale, data, roomId}: {
   return <section className="grid gap-3">
     <div className="match">
       <div aria-hidden="true" className="text-3xl">✦ 🏆 ✦</div>
-      <h2>{t("results")}</h2>
+      <h2>{t("trophyRoom")}</h2>
       <small>{t("yourGiver")}</small>
       <strong className="text-xl">{name(giver?.player ?? null)}</strong>
     </div>
+    <button className="primary self-start" onClick={replay}>{t("ceremonyReplay")} →</button>
     <h2>{t("leaderboard")}</h2>
     {celebrate && <Confetti />}
     {standings.map(row => <article key={row.player} className="panel">
@@ -150,7 +141,7 @@ export function FinalePanel({finale, data, roomId}: {
           if (!meta) return null;
           return <button className={`award-tile ${awardPalette(id, result)}`} key={id} aria-haspopup="dialog"
             onClick={() => choose({id: id as keyof typeof awards, row, result})}>
-            <span aria-hidden="true">{meta[0]}</span>{t((result && (id === "favorite" || id === "brave") ? "rankedAward_" : "award_") + id)}
+            <span aria-hidden="true">{meta[0]}</span>{t(awardTitleKey(id, Boolean(result)))}
             {result && <small>{result.winner ? result.points ? "+" + result.points + " " + t("points") : t("awardWinner")
               : i18next.t("awardNominee", {rank: result.rank})}</small>}
           </button>;
@@ -164,7 +155,7 @@ export function FinalePanel({finale, data, roomId}: {
       </div>)}</dl>
     </Dialog>}
     {chosen && <Dialog className={`award-dialog ${awardPalette(chosen.id, chosen.result)}`} titleAction={<EligibilityInfo ranked={Boolean(chosen.result)} />}
-      title={awards[chosen.id][0] + " " + t((chosen.result && (chosen.id === "favorite" || chosen.id === "brave") ? "rankedAward_" : "award_") + chosen.id)} close={() => choose(undefined)}>
+      title={awards[chosen.id][0] + " " + t(awardTitleKey(chosen.id, Boolean(chosen.result)))} close={() => choose(undefined)}>
       <p>{t((chosen.result ? "rankedCriterion_" : "criterion_") + chosen.id)}</p>
       <p className="mt-3 font-bold">{name(chosen.row.player)}</p>
       {chosen.result && <dl>

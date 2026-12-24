@@ -151,6 +151,11 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 - Verified 90 SQLite gameplay and room tests, 15 focused regressions, 22 frontend tests, the production build and EN/ES/TR result rendering. The rollback regression confirmed that a failed reveal preserves no partial award events. PostgreSQL concurrency remains pending because the sandbox denied the local connection.
 
 
+## A2 The Grand Ceremony
+
+- The fullscreen reveal story consumes the saved A1 snapshot. It separates nominations, winners, joke awards and the final leaderboard, with playback controls and a Trophy Room handoff.
+- Verified in 25 frontend tests and the production build, including EN/ES/TR render checks and saved ties, scores and nominations. Interactive browser acceptance remains pending because the managed browser was unavailable. No API or schema change was needed.
+
 ## Minimal implementation design (proposed)
 
 Use SQLAlchemy models and Alembic migrations. Keep services focused on rooms/auth, missions, scoring/settlement, moderation and results. No generic game engine.

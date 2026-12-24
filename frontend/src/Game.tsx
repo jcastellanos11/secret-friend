@@ -265,7 +265,7 @@ function MissionCard({ m, sent, roomId, action, hidden, canReview, review, limit
   </article>;
 }
 
-export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "secondReviews" | "compensation" | "event" | "gallery" | "album" | "results" | "voting" | "finalNotes" | "profile";
+export type View = "dashboard" | "notes" | "sent" | "missions" | "assigned" | "secondReviews" | "compensation" | "event" | "gallery" | "album" | "results" | "ceremony" | "voting" | "finalNotes" | "profile";
 
 function PrivacyToggle({revealed, detailsId, label, toggle}: {
   revealed: boolean; detailsId: string; label: string; toggle: () => void;
@@ -392,7 +392,7 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
       </section>
       {play.finale && <div className="grid gap-2">
         {play.finale.standings
-          ? <button className="primary" onClick={() => go("results")}>🏆 {t("results")} →</button>
+          ? <button className="primary" onClick={() => go("ceremony")}>🏆 {t("ceremonyTitle")} →</button>
           : <button className="finale-voting" onClick={() => go("voting")}>🔮 {t("voting")} →</button>}
         {play.finale.can_send_notes && <button className="finale-coral" onClick={() => go("finalNotes")}>
           💌 {t("sendFinalNote")} →

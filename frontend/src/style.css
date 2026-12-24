@@ -580,3 +580,140 @@ main > .loading-slow {
     color-scheme: dark;
   }
 }
+
+.letter.ceremony {
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: max(.65rem, env(safe-area-inset-top)) max(.65rem, env(safe-area-inset-right))
+    max(.65rem, env(safe-area-inset-bottom)) max(.65rem, env(safe-area-inset-left));
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #161327;
+  color: #fff8ec;
+  color-scheme: dark;
+}
+.letter.ceremony[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); animation: none; }
+.ceremony::backdrop { background: #161327; }
+.ceremony > form { top: max(.65rem, env(safe-area-inset-top)); right: max(.65rem, env(safe-area-inset-right)); z-index: 1; }
+.ceremony > form button { background: #342e4a; color: inherit; }
+.ceremony > div { min-height: 2.8rem; margin: 0; }
+.ceremony > div h2 { padding-inline-start: .65rem; font-size: clamp(.85rem, 2vw, 1.15rem); }
+
+.ceremony-frame {
+  --ceremony-hue: 42;
+  --ceremony-accent: hsl(var(--ceremony-hue) 88% 76%);
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  min-height: 0;
+  padding: clamp(.7rem, 2vw, 1.25rem);
+  border: 1px solid hsl(var(--ceremony-hue) 46% 48% / .45);
+  border-radius: clamp(.85rem, 2vw, 1.65rem);
+  background:
+    radial-gradient(ellipse at 50% 15%, hsl(var(--ceremony-hue) 70% 32% / .44), transparent 54%),
+    radial-gradient(ellipse at 92% 96%, #52276180, transparent 40%),
+    linear-gradient(125deg, #19172f, #251936);
+}
+.ceremony-frame[data-chapter="jokes"] { --ceremony-hue: 188; }
+.ceremony-frame[data-award="committed"] { --ceremony-hue: 42; }
+.ceremony-frame[data-award="favorite"] { --ceremony-hue: 329; }
+.ceremony-frame[data-award="joker"] { --ceremony-hue: 31; }
+.ceremony-frame[data-award="loved"] { --ceremony-hue: 355; }
+.ceremony-frame[data-award="generous"] { --ceremony-hue: 158; }
+.ceremony-frame[data-award="abandoned"] { --ceremony-hue: 200; }
+.ceremony-frame[data-award="custom_creative"] { --ceremony-hue: 272; }
+.ceremony-frame[data-award="brave"] { --ceremony-hue: 22; }
+.ceremony-frame[data-award="ghost"] { --ceremony-hue: 222; }
+.ceremony-frame[data-award="chicken"] { --ceremony-hue: 51; }
+.ceremony-frame[data-award="salty"] { --ceremony-hue: 295; }
+.ceremony-frame[data-award="dry"] { --ceremony-hue: 111; }
+.ceremony-frame[data-award="puker"] { --ceremony-hue: 79; }
+.ceremony-frame[data-award="cruel"] { --ceremony-hue: 6; }
+.ceremony-frame:is([data-award="favorite"], [data-award="brave"], [data-award="salty"], [data-award="cruel"]) {
+  --ceremony-tilt: 13deg;
+}
+.ceremony-frame:is([data-award="loved"], [data-award="abandoned"], [data-award="ghost"], [data-award="dry"]) {
+  --ceremony-lift: .9rem;
+  --ceremony-tilt: -5deg;
+}
+
+.ceremony-progress { display: flex; gap: clamp(2px, .4vw, 6px); }
+.ceremony-progress span { flex: 1; height: .26rem; background: #ffffff30; border-radius: 1rem; }
+.ceremony-progress [data-state="past"] { background: var(--ceremony-accent); opacity: .62; }
+.ceremony-progress [data-state="current"] { background: #fff5df; }
+.ceremony-step { margin-top: .4rem; color: #ede0f4; }
+.ceremony-stage { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.ceremony-scene {
+  width: min(100%, 56rem);
+  min-height: 100%;
+  margin: auto;
+  padding: clamp(.65rem, 4vw, 2rem) .45rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(.65rem, 2.5vh, 1.35rem);
+  text-align: center;
+}
+.ceremony-scene h1 { font-size: clamp(2rem, 7vw, 5rem); color: #fff7df; text-wrap: balance; }
+.ceremony-kicker { color: var(--ceremony-accent); font-weight: 750; }
+.ceremony-criterion { max-width: 35rem; color: #f1e6f8; font-size: clamp(1rem, 2.1vw, 1.35rem); text-wrap: balance; }
+.ceremony-emblem {
+  display: grid;
+  place-items: center;
+  width: clamp(4.75rem, 14vmin, 9rem);
+  aspect-ratio: 1;
+  border: 1px solid hsl(var(--ceremony-hue) 68% 68% / .6);
+  border-radius: 50%;
+  background: radial-gradient(circle, hsl(var(--ceremony-hue) 70% 56% / .45), #21182d);
+  box-shadow: 0 0 2rem hsl(var(--ceremony-hue) 76% 53% / .27);
+  font-size: clamp(2.25rem, 6.5vmin, 4.5rem);
+}
+.ceremony-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  width: min(100%, 42rem);
+  gap: .6rem;
+}
+.ceremony-people li, .ceremony-leaderboard li {
+  border: 1px solid #ffffff36;
+  border-radius: .8rem;
+  background: #171224b3;
+  overflow-wrap: anywhere;
+}
+.ceremony-people li { display: grid; place-content: center; padding: .7rem; }
+.ceremony-winners li { border-color: var(--ceremony-accent); gap: .25rem; }
+.ceremony-winners li > strong:last-child, .ceremony-leaderboard [data-first="true"] { color: var(--ceremony-accent); }
+.ceremony-leaderboard { display: grid; gap: .45rem; width: min(100%, 38rem); }
+.ceremony-leaderboard li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; text-align: start; padding: .6rem; }
+.ceremony-leaderboard [data-first="true"] { border-color: var(--ceremony-accent); }
+.ceremony-controls, .ceremony-playback, .ceremony-navigation { display: flex; gap: .4rem; flex-wrap: wrap; }
+.ceremony-controls { justify-content: space-between; padding-top: .65rem; border-top: 1px solid #ffffff30; }
+.ceremony-controls .ceremony-button { background: #312843; color: #fff7ef; padding: .45rem .65rem; border: 1px solid #ffffff38; }
+.ceremony-controls .ceremony-next { background: var(--ceremony-accent); color: #201527; font-weight: 800; }
+.ceremony :focus-visible { outline-color: #fff8e7; }
+@media (max-width: 37rem) {
+  .ceremony-controls { display: grid; }
+  .ceremony-navigation { justify-content: space-between; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ceremony-scene { animation: ceremony-arrive .45s ease-out both; }
+  .ceremony-scene[data-scene="welcome"] .ceremony-emblem,
+  .ceremony-scene[data-scene="winners"] .ceremony-emblem,
+  .ceremony-scene[data-scene="leaderboard"] .ceremony-emblem {
+    animation: ceremony-trophy .7s cubic-bezier(.16, .85, .4, 1.25) both;
+  }
+  .ceremony-scene[data-scene="intro"] .ceremony-emblem { animation: ceremony-trophy .55s ease-out both; }
+  .ceremony-winners { animation: ceremony-arrive .55s .2s ease-out both; }
+  @keyframes ceremony-arrive { from { opacity: 0; transform: translateY(.8rem); } }
+  @keyframes ceremony-trophy {
+    from {
+      opacity: 0;
+      transform: translateY(var(--ceremony-lift, .2rem)) scale(.72) rotate(var(--ceremony-tilt, -12deg));
+    }
+  }
+}

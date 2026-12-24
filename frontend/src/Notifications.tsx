@@ -17,7 +17,7 @@ const events = {
   compensation_rated: ["⭐", "compensation"],
   second_review_assigned: ["⚖️", "secondReviews"],
   second_review_resolved: ["⚖️", "missions"],
-  final_reveal: ["🏆", "results"],
+  final_reveal: ["🏆", "ceremony"],
 } as const satisfies Record<string, readonly [string, View]>;
 
 type Item = {

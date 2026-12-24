@@ -219,6 +219,14 @@ SQLite verification passed 90 gameplay and room tests with seven PostgreSQL-only
 
 For browser acceptance, open a fresh revealed room and compare award ranks, bonuses and score-history entries. Reload after a late reaction change and check that the saved awards and leaderboard are stable.
 
+### A2 The Grand Ceremony
+
+After reveal, Home and the reveal notification open a fullscreen story. It introduces each A1 award, shows an unranked nominee list, then reveals every saved winner and their bonus. Optional joke awards form their own chapter. The final leaderboard leads to the Trophy Room, where the ceremony can be replayed. Older snapshots present the saved leaderboard and trophies.
+
+Use Previous and Next or the arrow keys to move through the story. Auto-play is optional and pauses when the tab is hidden. Skip or Escape opens the Trophy Room. The ceremony uses the existing snapshot response and respects reduced motion.
+
+All 25 frontend tests and the production build passed. The managed browser was unavailable for interactive QA. On a phone and desktop, verify that nominee slides stay spoiler-free, Next reveals tied winners, Pause holds the slide, and the final scene and Skip both lead to the Trophy Room.
+
 ### The Grand Finale
 
 - On the final room-local day, each active player can send up to 50 anonymous finale notes to other active players, including repeat recipients. The notes stay anonymous after the reveal. They can include any optional virtual gift from the ordinary note picker. Gifts appear in the Sweet Jar, the letter, and both note histories. Older finale notes use the envelope icon and can still be reported. From the finale onward, the jar uses one private inbox for both note types. Every received gift appears in one jar with a total above it. The chronological note history gives each gift a full-size selection target. Share My Jar includes every visible received gift from both note types, including repeated emojis and unread notes. The preview and both export formats fit the gifts to the glass. The jar loads the existing inbox pages automatically, and the export reuses the loaded collection without another request.

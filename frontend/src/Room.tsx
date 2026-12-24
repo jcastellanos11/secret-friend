@@ -2,6 +2,7 @@ import { ConfirmButton } from "./Confirmation";
 import { LoadingButton } from "./Spinner";
 import { ChristmasConfetti, Confetti } from "./Confetti";
 import { ScoringGuide } from "./ScoringGuide";
+import { Ceremony } from "./Ceremony";
 import { FinalePanel, VotingPanel } from "./Finale";
 import { Safety, type Action } from "./Safety";
 import { Gallery } from "./Gallery";
@@ -178,7 +179,7 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
   const self = members.find(p => p.id === data.me)!;
   const lobby = state === "lobby";
   const ready = members.length >= 4 && members.some(p => p.role === "moderator");
-  const active = view === "album" || view === "results" || view === "voting" ? "dashboard" : view === "sent" || view === "finalNotes" ? "notes" : (view === "assigned" || view === "secondReviews" || view === "compensation") ? "missions" : view;
+  const active = view === "album" || view === "results" || view === "ceremony" || view === "voting" ? "dashboard" : view === "sent" || view === "finalNotes" ? "notes" : (view === "assigned" || view === "secondReviews" || view === "compensation") ? "missions" : view;
   return <>
     {view === "dashboard" && <ChristmasConfetti timezone={settings.timezone} />}
     {view === "notes" && play && <Confetti />}
@@ -236,13 +237,15 @@ export function Room({ roomId, roomRefresh, data, action, username, view, go, ro
       <h2>{t("accountSettings")}</h2>
       <button onClick={rotate}>{t("rotate")}</button>
       <LoadingButton actionKey="logout" className="plain" onClick={logout}>{t("exit")}</LoadingButton>
-    </> : view === "results" || view === "album" || view === "voting" ? <>
+    </> : view === "results" || view === "album" || view === "ceremony" || view === "voting" ? <>
       <button className="plain self-start" onClick={() => go("dashboard")}>← {t("dashboard")}</button>
       {view === "voting" && play?.finale && (play.finale.standings
-        ? <button className="primary" onClick={() => go("results")}>{t("results")} →</button>
+        ? <button className="primary" onClick={() => go("ceremony")}>{t("ceremonyTitle")} →</button>
         : <VotingPanel finale={play.finale} data={data} action={action} />)}
       {view === "results" && play?.finale?.standings &&
-        <FinalePanel finale={play.finale} data={data} roomId={roomId} />}
+        <FinalePanel finale={play.finale} data={data} roomId={roomId} replay={() => go("ceremony")} />}
+      {view === "ceremony" && play?.finale?.standings &&
+        <Ceremony standings={play.finale.standings} members={members} finish={() => go("results")} />}
       {view === "album" && play && !gallerySessionChanged && <Gallery play={play} roomId={roomId} action={action} cache={galleryCache} roomRefresh={roomRefresh}
         nickname={self.nickname} album timezone={settings.timezone} />}
     </> : view === "gallery" ? <>
