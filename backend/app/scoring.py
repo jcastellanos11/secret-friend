@@ -84,12 +84,6 @@ def occupied_slots(today):
     return sum(m.status not in ("rejected", "protected") for m in today)
 
 
-def can_offer(room, day, missions, today):
-    return (len(today) < MAX_ATTEMPTS
-            and occupied_slots(today) < MAX_DAILY_ASSIGNMENTS
-            and declines(room, day, missions) < MAX_REJECTED)
-
-
 def auto_rate(db, room, m, recipient, now, penalize=False):
     db.execute(missions.update().where(missions.c.id == m.id).values(
         status="auto_rated", rating=AUTO_RATING, rated_at=now, resolved_at=now))

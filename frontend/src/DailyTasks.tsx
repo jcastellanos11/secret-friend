@@ -15,9 +15,9 @@ export function DailyTasks({play, hasRecipient, go}: {
 
   const sentToday = play.sent.filter(mission => mission.day === play.day);
   const receivedToday = play.received.filter(mission => mission.day === play.day);
-  const {assigned, assignments, completions_left} = play.mission_limits;
+  const {assigned, assignments, assignment_block, completions_left} = play.mission_limits;
   const minimumMet = sentToday.some(mission => mission.status !== "protected");
-  const canAssign = hasRecipient && play.next_attempt !== null;
+  const canAssign = play.next_attempt !== null;
   const completing = play.received.filter(mission =>
     mission.status === "offered" || (mission.status === "accepted" && completions_left > 0)).length;
   const evaluating = play.sent.filter(mission =>
@@ -31,8 +31,7 @@ export function DailyTasks({play, hasRecipient, go}: {
   const pending = (play.day ? Number(canNote) + Number(canAssign) + completing + evaluating + reviews
     + compensation + compensationReviews : 0) + Number(voting && !saved);
 
-  const assignStatus = !hasRecipient ? "taskUnavailable"
-    : !canAssign ? "completeDay"
+  const assignStatus = !canAssign ? assignment_block ?? "mission_blocked"
     : minimumMet ? "taskOptionalMission" : "taskRequiredMission";
 
   const ordinaryTasks = [

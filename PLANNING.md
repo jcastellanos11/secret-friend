@@ -121,6 +121,8 @@ Deployment setup is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Pages uses a p
 - Three ordinary assignment slots per room-local day can be used in parallel. Earlier pending missions retain their deadlines and leave the new day's slots available. Assignment still uses the room lock and unique attempt IDs. Revision `0013_parallel_missions` removes the former single-pending constraint without rewriting data.
 - Verified with 26 focused SQLite tests, 18 frontend tests, static EN/ES/TR progress checks and the production build. The PostgreSQL migration SQL rendered offline. Live migration and row-lock concurrency tests remain pending.
 
+- Mission assignment writes and both frontend views now share the same eligibility reasons. Rejected missions release ordinary slots even after final-day reservations. Verified with seven focused SQLite tests, 22 frontend tests, EN/ES/TR render checks and the production build. Two PostgreSQL-only tests were skipped. No migration was required.
+
 ## The Grand Finale
 
 - Implemented final-day anonymous notes with a 50-note transactionally enforced quota, a paginated Sweet Jar and existing moderation and notifications. Ordinary note quotas, scores and assignments are preserved.

@@ -376,9 +376,14 @@ class CompensationMission(BaseModel):
     photo_revision: str | None = None
 
 
+AssignmentBlock = Literal["day_closed", "taskUnavailable", "missionRecipientRejectionLimit",
+                          "missionAssignmentLimit", "missionAttemptLimit", "missionCompensationReserved"]
+
+
 class MissionLimits(BaseModel):
     assigned: int
     assignments: int
+    assignment_block: AssignmentBlock | None
     completions_left: int
     rejections_left: int
 

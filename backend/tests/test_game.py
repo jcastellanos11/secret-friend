@@ -136,13 +136,22 @@ def test_parallel_assignments_release_declined_slots_and_keep_quota(client, pair
     ids = []
     for count in range(1, 4):
         ids.append(offer(client, giver))
-        assert play(client, giver)["mission_limits"]["assigned"] == count
+        view = play(client, giver)
+        assert view["mission_limits"]["assigned"] == count
+        assert view["mission_limits"]["assignment_block"] == ("missionAssignmentLimit" if count == 3 else None)
+        if count == 2:
+            assert decision(client, recipient, ids[0], "accept").status_code == 204
+            assert play(client, giver)["next_attempt"] == 3
     assert play(client, giver)["next_attempt"] is None
-    assert post(client, giver, "missions", day=1, attempt=4, custom="Too many").status_code == 409
+    response = post(client, giver, "missions", day=1, attempt=4, custom="Too many")
+    assert response.status_code == 409 and response.json()["detail"] == "missionAssignmentLimit"
     assert {mission["id"] for mission in play(client, recipient)["received"]} == set(ids)
-    submit(client, recipient, ids[0])
+    upload = client.post("/api/evidence/" + ids[0], headers=headers(recipient), content=jpeg())
+    assert upload.status_code == 204
     assert decision(client, recipient, ids[1], "reject").status_code == 204
-    assert play(client, giver)["mission_limits"]["assigned"] == 2
+    view = play(client, giver)
+    assert view["mission_limits"]["assigned"] == 2 and view["mission_limits"]["assignment_block"] is None
+    assert view["next_attempt"] == 4
     replacement = offer(client, giver)
     submit(client, recipient, replacement)
     assert decision(client, recipient, ids[2], "protect").status_code == 204
@@ -170,7 +179,11 @@ def test_parallel_carryover_keeps_daily_completion_and_rejection_limits(client, 
         assert decision(client, recipient, mid, "reject").status_code == 204
     replacements = [offer(client, giver) for _ in range(2)]
     assert decision(client, recipient, replacements[0], "reject").status_code == 204
-    assert play(client, giver)["next_attempt"] is None
+    view = play(client, giver)
+    assert view["next_attempt"] is None and view["mission_limits"]["assigned"] == 2
+    assert view["mission_limits"]["assignment_block"] == "missionRecipientRejectionLimit"
+    response = post(client, giver, "missions", day=2, attempt=6, custom="Blocked by rejections")
+    assert response.status_code == 409 and response.json()["detail"] == "missionRecipientRejectionLimit"
     assert play(client, recipient)["mission_limits"]["rejections_left"] == 0
     response = decision(client, recipient, replacements[1], "reject")
     assert response.status_code == 409 and response.json()["detail"] == "missionRejectionLimit"
@@ -992,7 +1005,13 @@ def test_carried_rejection_counts_on_decision_day(client, pair, pool):
     for _ in range(2):
         mid = offer(client, giver)
         assert decision(client, recipient, mid, "reject").status_code == 204
-    assert play(client, giver)["next_attempt"] is None
+    view = play(client, giver)
+    assert view["next_attempt"] is None and view["mission_limits"]["assigned"] == 0
+    assert view["mission_limits"]["assignment_block"] == "missionRecipientRejectionLimit"
+    at(3, 21)
+    view = play(client, giver)
+    assert view["next_attempt"] == 1 and view["mission_limits"]["assignment_block"] is None
+    assert play(client, recipient)["mission_limits"]["rejections_left"] == 3
     with pool.connect() as db:
         rows = db.execute(select(score_events.c.day, score_events.c.amount).where(
             score_events.c.event.startswith("triple:"))).all()
@@ -1324,8 +1343,14 @@ def test_compensation_final_reservation_and_settlement(client, pair, pool):
     final_batch = [m for m in play(client, recipient)["compensation"] if m["day"] == 5]
     assert len(final_batch) == 5
     assert {m["id"] for m in previous} <= {m["id"] for m in final_batch}
-    assert play(client, giver)["next_attempt"] is None
-    assert post(client, giver, "missions", day=5, attempt=2, custom="duplicate opportunity").status_code == 409
+    view = play(client, giver)
+    assert view["mission_limits"]["assigned"] == 0 and view["next_attempt"] == 2
+    offer(client, giver)
+    view = play(client, giver)
+    assert view["mission_limits"]["assigned"] == 1 and view["next_attempt"] is None
+    assert view["mission_limits"]["assignment_block"] == "missionCompensationReserved"
+    response = post(client, giver, "missions", day=5, attempt=3, custom="Duplicate opportunity")
+    assert response.status_code == 409 and response.json()["detail"] == "missionCompensationReserved"
     at(6, 14)
     assert upload_compensation(client, recipient, final_batch[-1]["id"]).status_code == 204
     final = at(6, 17)

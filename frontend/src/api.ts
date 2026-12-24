@@ -64,8 +64,13 @@ export type GalleryInteractions = {
   comments: {id: string; body: string; own: boolean}[];
 };
 export type GalleryEntry = Player & {id: string; day: number | null; image_version?: string | null} & GalleryInteractions;
+type AssignmentBlock = "day_closed" | "taskUnavailable" | "missionRecipientRejectionLimit"
+  | "missionAssignmentLimit" | "missionAttemptLimit" | "missionCompensationReserved";
 export type Play = {
-  mission_limits: {assigned: number; assignments: number; completions_left: number; rejections_left: number};
+  mission_limits: {
+    assigned: number; assignments: number; assignment_block: AssignmentBlock | null;
+    completions_left: number; rejections_left: number;
+  };
   compensation: CompensationMission[];
   compensation_reviews: {id: string; prompt: Prompt; deadline: string}[];
   compensation_checkpoint: string | null;

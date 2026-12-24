@@ -515,10 +515,10 @@ export function Game({ data, action, roomId, roomRefresh, view, go }: {
       review={!sent ? play.review_results?.[m.id] : undefined} key={m.id} m={m} sent={sent} action={action} roomId={roomId} />);
   return <>
     {tabs}
-    {sent && recipient && day > 0 && <>
+    {sent && day > 0 && <>
       <small>{t("taskAssignmentProgress")} · {play.mission_limits.assigned}/{play.mission_limits.assignments}</small>
-      {play.next_attempt ? <OfferForm key={play.next_attempt} play={play} action={action} /> :
-        <small>{t("completeDay")}</small>}
+      {play.next_attempt !== null ? <OfferForm key={play.next_attempt} play={play} action={action} /> :
+        <small>{t(play.mission_limits.assignment_block ?? "mission_blocked")}</small>}
     </>}
     {!current.length && !sent && day > 0 && <p>{t("noMissions")}</p>}
     {cards(current)}

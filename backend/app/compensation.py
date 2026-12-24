@@ -54,14 +54,14 @@ def generate(db, room, source_day, target_day, now):
         notify_players(db, room.id, recipients, "compensation_available", str(source_day), now)
 
 
-def permits_ordinary_offer(db, room, giver, day, ordinary_attempts):
+def permits_ordinary_offer(db, room, giver, day, occupied_slots):
     if day != room.days:
         return True
     recipient = db.scalar(select(assignments.c.recipient).where(
         assignments.c.room_id == room.id, assignments.c.giver == giver))
     reserved = db.scalar(select(func.count()).select_from(items).where(
         items.c.room_id == room.id, items.c.player_id == recipient, items.c.source_day == day))
-    return not reserved or reserved + sum(m.status != "protected" for m in ordinary_attempts) < OPPORTUNITIES
+    return not reserved or reserved + occupied_slots < OPPORTUNITIES
 
 
 def pending_reports(room_id):
